@@ -61,6 +61,7 @@ function synthesize(text) {
   // El timbre se logra cambiando la velocidad del audio; aquí se compensa para no alterar el ritmo
   return window.api.synthesize({
     text, voice: settings.voice, rate: settings.rate / settings.timbre, pitch: settings.pitch,
+    synth: settings.voice.startsWith('synth:') ? settings.synth : undefined,
   });
 }
 
@@ -92,13 +93,15 @@ function setState(next, key = '', vars = {}) {
   $('export').disabled = next !== 'idle' || !voices.length;
   $('open').disabled = $('clear').disabled = next !== 'idle';
   // El audio guardado debe salir con los ajustes que había al empezar
-  for (const el of document.querySelectorAll('aside select, aside input, aside button')) el.disabled = next === 'exporting';
+  for (const el of document.querySelectorAll(':is(aside, #synthPanel) :is(select, input, button)')) el.disabled = next === 'exporting';
   if (next !== 'exporting') updateProfileButtons();
+  showSynth();
   setStatus(key, vars);
 }
 
 function halt() {
   session++;
+  stopPreview();
   clearTimeout(restartTimer);
   if (source) { source.onended = null; try { source.stop(); } catch {} source = null; }
   if (ctx) { ctx.close(); ctx = null; chain = null; }
@@ -182,6 +185,7 @@ function playChunk(id, chunk, { buffer, words }, delay) {
 function hasText() {
   if (/[\p{L}\p{N}]/u.test($('text').value)) return true;
   setStatus('noText');
+  showTab('text');
   $('text').focus();
   return false;
 }
@@ -215,7 +219,8 @@ document.addEventListener('keydown', e => {
 
 $('export').onclick = async () => {
   if (!hasText()) return;
-  const id = ++session;
+  halt();
+  const id = session;
   setState('exporting', 'chooseFile');
   try {
     const target = await window.api.chooseExport();
@@ -283,24 +288,29 @@ function showSettings() {
   if (voices.some(v => v.id === settings.voice)) $('voice').value = settings.voice;
 }
 
-for (const c of CONTROLS) {
+function addSlider(container, id, { min, max, step }, onInput, text = id) {
   const box = document.createElement('div');
   box.className = 'slider';
-  box.innerHTML = `<div class="head"><label for="${c.id}" data-i18n="c_${c.id}"></label><output id="${c.id}Out" for="${c.id}"></output></div>
-    <input type="range" id="${c.id}" min="${c.min}" max="${c.max}" step="${c.step}">`;
-  $(c.group + 'Controls').append(box);
-  $(c.id).oninput = () => {
-    settings[c.id] = +$(c.id).value;
-    $(c.id + 'Out').textContent = c.show(settings[c.id]);
+  box.innerHTML = `<div class="head"><label for="${id}" data-i18n="${text}"></label><output id="${id}Out" for="${id}"></output></div>
+    <input type="range" id="${id}" min="${min}" max="${max}" step="${step}">`;
+  $(container).append(box);
+  $(id).oninput = () => onInput(+$(id).value);
+}
+
+for (const c of CONTROLS) {
+  addSlider(c.group + 'Controls', c.id, c, value => {
+    settings[c.id] = value;
+    $(c.id + 'Out').textContent = c.show(value);
     markCustom();
     settingChanged(c.synth);
-  };
+  }, 'c_' + c.id);
 }
 $('phone').onchange = () => { settings.phone = $('phone').checked; markCustom(); settingChanged(false); };
 $('voice').onchange = () => {
   settings.voice = $('voice').value;
   if (profile.startsWith('user:')) markCustom();
   settingChanged(true);
+  showSynth();
 };
 
 function updateProfileButtons() { $('deleteProfile').disabled = !profile.startsWith('user:'); }
@@ -328,9 +338,11 @@ $('profile').onchange = () => {
   profile = $('profile').value;
   const name = profile.slice(profile.indexOf(':') + 1);
   const voice = settings.voice;
-  Object.assign(settings, DEFAULTS, profile.startsWith('user:') ? profiles[name] : PRESETS[name]);
+  Object.assign(settings, DEFAULTS, profile.startsWith('user:') ? structuredClone(profiles[name]) : PRESETS[name]);
+  settings.synth = normalizeSynth(settings.synth);
   if (!voices.some(v => v.id === settings.voice)) settings.voice = voice;
   showSettings();
+  showSynth();
   updateProfileButtons();
   settingChanged(true);
 };
@@ -342,7 +354,7 @@ $('saveProfile').onclick = () => {
 $('profileDialog').onclose = () => {
   const name = $('profileName').value.trim();
   if ($('profileDialog').returnValue !== 'save' || !name) return;
-  profiles[name] = { ...settings };
+  profiles[name] = structuredClone(settings);
   profile = 'user:' + name;
   fillProfiles();
   save();
@@ -369,10 +381,6 @@ async function loadVoices() {
     setStatus('voicesError', { error: e.message });
     return;
   }
-  if (!voices.length) {
-    setStatus('noVoices');
-    return;
-  }
   fillVoices();
   if (state === 'idle') setState('idle');
 }
@@ -380,11 +388,20 @@ async function loadVoices() {
 function fillVoices() {
   if (!voices.length) return;
   const names = new Intl.DisplayNames([language], { type: 'language' });
-  const label = v => `${v.name.replace('Microsoft ', '')}, ${names.of(v.lang)}`;
+  const synthetic = v => v.id.startsWith('synth:');
+  const label = v => `${synthetic(v) ? t('synthVoice') : v.name.replace('Microsoft ', '')}, ${names.of(v.lang)}`;
   const order = v => (v.lang.startsWith(language) ? 0 : 1);
   voices.sort((a, b) => order(a) - order(b) || label(a).localeCompare(label(b)));
-  $('voice').replaceChildren(...voices.map(v => new Option(label(v), v.id)));
-  if (!voices.some(v => v.id === settings.voice)) settings.voice = voices[0].id;
+  const windows = voices.filter(v => !synthetic(v));
+  const group = (key, list) => {
+    const g = document.createElement('optgroup');
+    g.label = t(key);
+    g.append(...list.map(v => new Option(label(v), v.id)));
+    return g;
+  };
+  $('voice').replaceChildren(group('synthGroup', voices.filter(synthetic)));
+  if (windows.length) $('voice').append(group('windowsGroup', windows));
+  if (!voices.some(v => v.id === settings.voice)) settings.voice = (windows[0] || voices[0]).id;
   $('voice').value = settings.voice;
 }
 $('addVoices').onclick = () => window.api.openVoiceSettings();
@@ -429,6 +446,7 @@ function applyLanguage() {
   }
   fillProfiles();
   fillVoices();
+  fillSynth();
   showCount();
   setState(state, ...message);
 }
@@ -442,10 +460,3 @@ $('theme').onchange = () => {
   window.api.setPreferences({ theme });
 };
 
-$('text').value = saved.text ?? t('sample');
-$('language').value = language;
-$('theme').value = theme;
-message = ['loadingVoices', {}];
-applyLanguage();
-showSettings();
-loadVoices();

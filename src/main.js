@@ -3,6 +3,7 @@ const { readFileSync, writeFileSync } = require('node:fs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { SpeechEngine } = require('./speech');
+const synthetic = require('./synth');
 const { STRINGS, translate } = require('./renderer/i18n');
 
 const THEMES = ['system', 'light', 'dark'];
@@ -62,8 +63,16 @@ ipcMain.handle('set-preferences', (_e, changes) => {
   applyPreferences(changes);
   writeFileSync(preferencesFile(), JSON.stringify(preferences));
 });
-ipcMain.handle('voices', () => engine.voices());
-ipcMain.handle('synthesize', (_e, request) => engine.synthesize(request));
+ipcMain.handle('voices', async () => {
+  // La voz sintética funciona aunque fallen las de Windows
+  const windows = await engine.voices().catch(e => { console.error(e); return []; });
+  return [...windows, ...synthetic.VOICES];
+});
+ipcMain.handle('synthesize', async (_e, request) => {
+  if (!request.voice?.startsWith('synth:')) return engine.synthesize(request);
+  const { audio, words } = await synthetic.synthesize(request);
+  return { audio, words };
+});
 ipcMain.handle('voice-settings', () => shell.openExternal('ms-settings:speech'));
 
 ipcMain.handle('choose-export', async () => {

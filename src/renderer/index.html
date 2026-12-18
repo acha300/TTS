@@ -9,7 +9,11 @@
 <body>
 <main>
   <section class="work">
-    <div class="editor">
+    <div class="tabs" role="tablist" data-i18n-aria-label="tabsLabel" aria-label="Secciones">
+      <button role="tab" id="textTab" aria-controls="textPanel" aria-selected="true" data-i18n="textTab">Texto</button>
+      <button role="tab" id="synthTab" aria-controls="synthPanel" aria-selected="false" tabindex="-1" data-i18n="synthTab">Voz sintética</button>
+    </div>
+    <div class="editor" id="textPanel" role="tabpanel" aria-labelledby="textTab">
       <textarea id="text" data-i18n-aria-label="textLabel" data-i18n-placeholder="placeholder" aria-label="Texto para leer" placeholder="Escribe o pega aquí el texto que quieres escuchar"></textarea>
       <div id="reader" tabindex="0" data-i18n-aria-label="readerLabel" aria-label="Texto en lectura" hidden></div>
       <div class="bar">
@@ -18,6 +22,41 @@
         <span id="count"></span>
         <input type="file" id="file" accept=".txt,.md,text/plain" hidden>
       </div>
+    </div>
+    <div class="synth" id="synthPanel" role="tabpanel" aria-labelledby="synthTab" hidden>
+      <div class="columns">
+        <div class="field">
+          <label for="baseVoice" data-i18n="baseVoice">Voz base</label>
+          <select id="baseVoice"></select>
+        </div>
+        <div class="field">
+          <label for="wave" data-i18n="wave">Tipo de onda</label>
+          <select id="wave"></select>
+        </div>
+      </div>
+      <h2 data-i18n="voiceValues">Valores de la voz</h2>
+      <div id="voiceValues" class="columns"></div>
+      <h2 data-i18n="lettersTitle">Letras</h2>
+      <div class="alphabet">
+        <label for="alphabet" data-i18n="alphabet">Alfabeto</label>
+        <select id="alphabet"><option value="es" data-i18n="spanish">Español</option><option value="en" data-i18n="english">Inglés</option></select>
+        <button id="useSynth" class="primary"></button>
+        <button id="resetAlphabet" data-i18n="resetAlphabet">Restablecer alfabeto</button>
+      </div>
+      <div id="letters" role="group" data-i18n-aria-label="lettersTitle" aria-label="Letras"></div>
+      <div class="letter">
+        <h3 id="letterTitle"></h3>
+        <div class="row">
+          <button id="playLetter" data-i18n="playLetter">Escuchar letra</button>
+          <button id="playWord"></button>
+          <button id="resetLetter" data-i18n="resetLetter">Restablecer letra</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="sound" data-i18n="sound">Suena como</label>
+        <select id="sound"></select>
+      </div>
+      <div id="letterValues" class="columns"></div>
     </div>
     <div class="actions">
       <button id="play" data-i18n-title="playShortcut" title="Ctrl + Intro" disabled>Escuchar</button>
@@ -78,6 +117,9 @@
 <script src="i18n.js"></script>
 <script src="text.js"></script>
 <script src="audio.js"></script>
+<script src="synth-params.js"></script>
 <script src="app.js"></script>
+<script src="synth-panel.js"></script>
+<script src="start.js"></script>
 </body>
 </html>

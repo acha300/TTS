@@ -157,12 +157,75 @@ test('cambia de idioma y de tema, y los conserva al reabrir', async () => {
   // Ningún texto visible debe quedarse en español, salvo el del usuario
   const visible = await page.evaluate(() => document.body.innerText);
   for (const key in STRINGS.es) {
+    if (key === 'spanish') continue; // el selector de idioma siempre dice «Español»
     const es = STRINGS.es[key];
     if (es !== STRINGS.en[key] && !es.includes('{')) assert.ok(!visible.split('\n').includes(es), es);
   }
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
   await page.selectOption('#language', 'es');
   assert.equal(await page.textContent('#play'), 'Escuchar');
+});
+
+test('edita y usa la voz sintética, y la conserva al reabrir', async () => {
+  await set('volume', 1);
+  await page.fill('#text', 'Zapato.');
+  await page.click('#synthTab');
+  await page.selectOption('#alphabet', 'es');
+  await page.click('#useSynth');
+  assert.equal(await page.inputValue('#voice'), 'synth:es');
+  const original = await exportTo('original.wav');
+  assert.ok((await exportTo('igual.wav')).equals(original));
+  await set('volume', 0);
+
+  await page.click('#letters [data-letter="z"]');
+  await page.selectOption('#sound', 'th');
+  await set('l-duration', 2);
+  await page.waitForSelector('#letters .edited[data-letter="z"]');
+  await page.click('#playWord');
+  await page.waitForFunction(() => preview === null);
+  await set('volume', 1);
+  const edited = await exportTo('editada.wav');
+  assert.ok(edited.length > original.length);
+
+  // La lectura resalta las palabras y aplica los cambios mientras suena
+  await set('volume', 0);
+  await page.click('#textTab');
+  await page.fill('#text', 'Uno dos tres cuatro cinco seis siete ocho.');
+  await page.click('#play');
+  await page.waitForFunction(() => document.querySelector('mark')?.textContent === 'tres');
+  await page.click('#synthTab');
+  await set('v-f0', 200);
+  await page.waitForFunction(() => document.querySelector('mark')?.textContent === 'cinco');
+  await status('Lectura terminada');
+
+  await page.selectOption('#baseVoice', 'woman');
+  await page.click('#saveProfile');
+  await page.fill('#profileName', 'Mi sintética');
+  await page.click('#profileDialog .primary');
+  await status('Perfil guardado: Mi sintética');
+  await page.selectOption('#baseVoice', 'child');
+  await page.click('#resetAlphabet');
+  await page.selectOption('#profile', 'user:Mi sintética');
+  assert.equal(await page.inputValue('#v-f0'), '205');
+  await app.close();
+  await open();
+  assert.equal(await page.inputValue('#voice'), 'synth:es');
+  await page.click('#synthTab');
+  assert.equal(await page.inputValue('#baseVoice'), 'woman');
+  await page.click('#letters [data-letter="z"]');
+  assert.equal(await page.inputValue('#sound'), 'th');
+  assert.equal(await page.inputValue('#l-duration'), '2');
+  if (process.env.SCREENSHOT) {
+    await page.screenshot({ path: process.env.SCREENSHOT.replace('.png', '-1.png') });
+    await page.evaluate(() => { $('synthPanel').scrollTop = 9999; });
+    await page.screenshot({ path: process.env.SCREENSHOT.replace('.png', '-2.png') });
+  }
+  await page.selectOption('#alphabet', 'en');
+  await page.click('#useSynth');
+  await page.click('#textTab');
+  await page.fill('#text', 'Hello world, this is my voice.');
+  await set('volume', 1);
+  assert.ok((await exportTo('en.wav')).length > 40000);
 });
 
 test('sin errores en la ventana', () => assert.deepEqual(errors, []));

@@ -53,3 +53,18 @@ select, #profileName { width: 100%; font: inherit; color: inherit; background: v
 dialog { width: 360px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
 dialog::backdrop { background: rgb(0 0 0 / .4); }
 #profileName { margin-top: 6px; }
+
+.tabs { display: flex; gap: 6px; }
+.tabs button { border-color: transparent; font-size: 15px; }
+.tabs button[aria-selected=true] { background: var(--panel); border-color: var(--line); font-weight: 600; }
+.synth { flex: 1; min-height: 0; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 4px 28px; }
+.alphabet { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.alphabet select { width: auto; min-width: 120px; }
+#letters { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; margin: 14px 0 18px; }
+#letters button { padding: 8px 0; font-size: 17px; position: relative; }
+#letters button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+#letters .edited::after { content: ""; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.letter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.letter h3 { font-size: 20px; margin: 0; }
+.letter .row { margin: 0; }
