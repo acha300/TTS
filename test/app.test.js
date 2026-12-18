@@ -5,14 +5,15 @@ const os = require('node:os');
 const path = require('node:path');
 const { _electron } = require('playwright-core');
 const { STRINGS } = require('../src/renderer/i18n');
+const { migrateData } = require('../src/migrate');
 const { splitText } = require('../src/renderer/text');
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'texto-a-voz-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tts-'));
 // APP_EXE permite probar la app ya empaquetada
 // colorScheme null: deja que mande el tema de la app
 const launch = () => _electron.launch(process.env.APP_EXE
-  ? { colorScheme: null, executablePath: process.env.APP_EXE, args: [`--user-data-dir=${dir}`] }
-  : { colorScheme: null, executablePath: require('electron'), args: [path.join(__dirname, '..'), `--user-data-dir=${dir}`] });
+  ? { colorScheme: null, executablePath: process.env.APP_EXE, args: ['--mute-audio', `--user-data-dir=${dir}`] }
+  : { colorScheme: null, executablePath: require('electron'), args: [path.join(__dirname, '..'), '--mute-audio', `--user-data-dir=${dir}`] });
 let app, page;
 const errors = [];
 fs.writeFileSync(path.join(dir, 'preferences.json'), JSON.stringify({ language: 'es', theme: 'light' }));
@@ -48,6 +49,19 @@ test('divide el texto sin perder nada', () => {
   const chunks = splitText(text);
   assert.ok(chunks.every(c => c.text.length <= 400));
   assert.equal(chunks.map(c => c.text).join('').replace(/\s/g, ''), text.replace(/\s/g, ''));
+});
+
+test('recupera los datos de la app con su nombre anterior, sin pisar los nuevos', () => {
+  const [from, to] = ['antes', 'ahora'].map(name => path.join(dir, name));
+  fs.mkdirSync(path.join(from, 'Local Storage'), { recursive: true });
+  fs.writeFileSync(path.join(from, 'Local Storage', 'datos'), 'mi texto');
+  fs.writeFileSync(path.join(from, 'preferences.json'), '{}');
+  assert.equal(migrateData(from, to), true);
+  assert.equal(fs.readFileSync(path.join(to, 'Local Storage', 'datos'), 'utf8'), 'mi texto');
+  fs.writeFileSync(path.join(to, 'Local Storage', 'datos'), 'nuevo');
+  assert.equal(migrateData(from, to), false);
+  assert.equal(fs.readFileSync(path.join(to, 'Local Storage', 'datos'), 'utf8'), 'nuevo');
+  assert.equal(migrateData(path.join(dir, 'nada'), path.join(dir, 'otra')), false);
 });
 
 test('los dos idiomas tienen los mismos textos', () => {
@@ -121,6 +135,7 @@ test('abre archivos UTF-8 y ANSI', async () => {
 test('conserva texto, perfiles y ajustes al reabrir', async () => {
   await page.fill('#text', 'Texto guardado');
   await set('bass', 7);
+  await page.click('#voiceTab');
   await page.click('#saveProfile');
   await page.fill('#profileName', 'Mi voz');
   await page.click('#profileDialog .primary');
@@ -133,8 +148,10 @@ test('conserva texto, perfiles y ajustes al reabrir', async () => {
   await page.selectOption('#profile', 'preset:Robot');
   await page.selectOption('#profile', 'user:Mi voz');
   assert.equal(await page.inputValue('#bass'), '7');
+  await page.click('#voiceTab');
   await page.click('#deleteProfile');
   await status('Perfil eliminado');
+  await page.click('#textTab');
 });
 
 test('cambia de idioma y de tema, y los conserva al reabrir', async () => {
@@ -152,16 +169,24 @@ test('cambia de idioma y de tema, y los conserva al reabrir', async () => {
   await app.close();
   await open();
   assert.equal(await dark(), true);
-  assert.equal(await page.title(), 'Text to speech');
+  assert.equal(await page.title(), 'TTS');
   assert.equal(await page.textContent('#play'), 'Listen');
   // Ningún texto visible debe quedarse en español, salvo el del usuario
-  const visible = await page.evaluate(() => document.body.innerText);
+  const visible = await page.evaluate(() => TABS.map(tab => { showTab(tab); return document.body.innerText; }).join('\n'));
+  await page.click('#textTab');
   for (const key in STRINGS.es) {
     if (key === 'spanish') continue; // el selector de idioma siempre dice «Español»
     const es = STRINGS.es[key];
     if (es !== STRINGS.en[key] && !es.includes('{')) assert.ok(!visible.split('\n').includes(es), es);
   }
-  if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
+  if (process.env.SCREENSHOT) {
+    await page.click('#voiceTab');
+    await page.screenshot({ path: process.env.SCREENSHOT.replace('.png', '-voice.png') });
+    await page.click('#soundTab');
+    await page.screenshot({ path: process.env.SCREENSHOT.replace('.png', '-sound.png') });
+    await page.click('#textTab');
+    await page.screenshot({ path: process.env.SCREENSHOT.replace('.png', '-text.png') });
+  }
   await page.selectOption('#language', 'es');
   assert.equal(await page.textContent('#play'), 'Escuchar');
 });
@@ -172,6 +197,7 @@ test('edita y usa la voz sintética, y la conserva al reabrir', async () => {
   await page.click('#synthTab');
   await page.selectOption('#alphabet', 'es');
   await page.click('#useSynth');
+  await page.click('#lettersTab');
   assert.equal(await page.inputValue('#voice'), 'synth:es');
   const original = await exportTo('original.wav');
   assert.ok((await exportTo('igual.wav')).equals(original));
@@ -187,23 +213,27 @@ test('edita y usa la voz sintética, y la conserva al reabrir', async () => {
   const edited = await exportTo('editada.wav');
   assert.ok(edited.length > original.length);
 
-  // La lectura resalta las palabras y aplica los cambios mientras suena
-  await set('volume', 0);
+  // La lectura resalta las palabras, mueve la onda y aplica los cambios mientras suena
   await page.click('#textTab');
   await page.fill('#text', 'Uno dos tres cuatro cinco seis siete ocho.');
   await page.click('#play');
   await page.waitForFunction(() => document.querySelector('mark')?.textContent === 'tres');
+  assert.ok(await page.evaluate(() => Math.max(...meter.levels)) > 0.02);
+  if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT.replace('.png', '-reading.png') });
   await page.click('#synthTab');
   await set('v-f0', 200);
   await page.waitForFunction(() => document.querySelector('mark')?.textContent === 'cinco');
   await status('Lectura terminada');
 
   await page.selectOption('#baseVoice', 'woman');
+  await page.click('#voiceTab');
   await page.click('#saveProfile');
   await page.fill('#profileName', 'Mi sintética');
   await page.click('#profileDialog .primary');
   await status('Perfil guardado: Mi sintética');
+  await page.click('#synthTab');
   await page.selectOption('#baseVoice', 'child');
+  await page.click('#lettersTab');
   await page.click('#resetAlphabet');
   await page.selectOption('#profile', 'user:Mi sintética');
   assert.equal(await page.inputValue('#v-f0'), '205');
@@ -212,13 +242,24 @@ test('edita y usa la voz sintética, y la conserva al reabrir', async () => {
   assert.equal(await page.inputValue('#voice'), 'synth:es');
   await page.click('#synthTab');
   assert.equal(await page.inputValue('#baseVoice'), 'woman');
+  await page.click('#lettersTab');
   await page.click('#letters [data-letter="z"]');
   assert.equal(await page.inputValue('#sound'), 'th');
   assert.equal(await page.inputValue('#l-duration'), '2');
   if (process.env.SCREENSHOT) {
-    await page.screenshot({ path: process.env.SCREENSHOT.replace('.png', '-1.png') });
-    await page.evaluate(() => { $('synthPanel').scrollTop = 9999; });
-    await page.screenshot({ path: process.env.SCREENSHOT.replace('.png', '-2.png') });
+    await page.selectOption('#theme', 'light');
+    await page.click('#synthTab');
+    await page.screenshot({ path: process.env.SCREENSHOT.replace('.png', '-synth.png') });
+    await page.click('#lettersTab');
+    await page.screenshot({ path: process.env.SCREENSHOT.replace('.png', '-letters.png') });
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(760, 600));
+    await page.waitForFunction(() => innerWidth < 770);
+    await page.click('#textTab');
+    await page.screenshot({ path: process.env.SCREENSHOT.replace('.png', '-small-text.png') });
+    await page.click('#soundTab');
+    await page.screenshot({ path: process.env.SCREENSHOT.replace('.png', '-small-sound.png') });
+    await page.click('#lettersTab');
+    await page.screenshot({ path: process.env.SCREENSHOT.replace('.png', '-small-letters.png') });
   }
   await page.selectOption('#alphabet', 'en');
   await page.click('#useSynth');

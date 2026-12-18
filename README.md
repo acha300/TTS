@@ -1,4 +1,4 @@
-# Texto a voz
+# TTS
 
 Aplicación de escritorio para Windows 10 y 11 que lee texto en voz alta y lo guarda como MP3 o WAV. Usa las voces instaladas en Windows o una voz totalmente sintética y editable, funciona sin internet y no envía el texto a ningún sitio.
 
@@ -29,6 +29,7 @@ npm run dist     # crea el instalador en dist/
 
 - `src/main.js`: ventana, diálogos y escritura de archivos.
 - `src/speech.js` y `src/speech-worker.ps1`: generan la voz con Windows.
+- `src/migrate.js`: recupera los datos de cuando la app se llamaba «Texto a voz».
 - `src/synth/`: voz sintética. Pasa el texto a sonidos y los genera con un sintetizador de formantes.
 - `src/renderer/`: interfaz, efectos y codificación de audio.
 - `src/renderer/i18n.js`: textos en español e inglés.

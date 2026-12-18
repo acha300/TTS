@@ -62,7 +62,7 @@ function createVoiceChain(ctx, settings) {
     volume.gain.value = s.volume;
   }
   update(settings);
-  return { input, update };
+  return { input, output: volume, update };
 }
 
 // Quita el silencio final que añade Windows: la pausa la decide el usuario

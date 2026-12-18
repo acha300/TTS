@@ -1,6 +1,6 @@
 {
-  "name": "texto-a-voz",
-  "productName": "Texto a voz",
+  "name": "tts",
+  "productName": "TTS",
   "version": "1.2.0",
   "description": "AplicaciÃ³n de escritorio para Windows que convierte texto en voz",
   "author": "acha300",
@@ -31,7 +31,7 @@
         "es_ES",
         "en_US"
       ],
-      "artifactName": "Instalar-Texto-a-voz-${version}.${ext}"
+      "artifactName": "Instalar-TTS-${version}.${ext}"
     }
   },
   "dependencies": {

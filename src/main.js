@@ -2,6 +2,7 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, shell } = requir
 const { readFileSync, writeFileSync } = require('node:fs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { migrateData } = require('./migrate');
 const { SpeechEngine } = require('./speech');
 const synthetic = require('./synth');
 const { STRINGS, translate } = require('./renderer/i18n');
@@ -35,9 +36,9 @@ function loadPreferences() {
 
 function createWindow() {
   window = new BrowserWindow({
-    width: 1120, height: 780, minWidth: 720, minHeight: 520,
+    width: 1180, height: 800, minWidth: 760, minHeight: 600,
     title: t('title'),
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#111816' : '#f3f5f4',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#10112a' : '#e7eaf2',
     show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   });
@@ -96,6 +97,9 @@ ipcMain.handle('write-export', async (_e, bytes) => {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
+  if (!app.commandLine.hasSwitch('user-data-dir')) {
+    try { migrateData(path.join(app.getPath('appData'), 'Texto a voz'), app.getPath('userData')); } catch (e) { console.error(e); }
+  }
   app.on('second-instance', () => {
     if (!window) return;
     if (window.isMinimized()) window.restore();

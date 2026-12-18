@@ -14,8 +14,10 @@ const currentLetter = () => normalizeLetter(settings.synth.letters[editing.lang]
 // ---------- Escuchar una muestra ----------
 
 function stopPreview() {
-  preview?.close();
+  if (!preview) return;
+  preview.close();
   preview = null;
+  stopMeter();
 }
 
 async function playPreview(request) {
@@ -33,7 +35,9 @@ async function playPreview(request) {
     const node = own.createBufferSource();
     node.buffer = buffer;
     node.playbackRate.value = settings.timbre;
-    node.connect(createVoiceChain(own, settings).input);
+    const effects = createVoiceChain(own, settings);
+    node.connect(effects.input);
+    startMeter(own, effects.output);
     node.onended = () => setTimeout(finish, settings.reverb || settings.echo ? 1800 : 100);
     node.start();
   } catch (e) {
@@ -97,19 +101,27 @@ $('resetAlphabet').onclick = () => { settings.synth.letters[editing.lang] = {}; 
 
 // ---------- Pantalla ----------
 
+const TABS = ['text', 'voice', 'sound', 'synth', 'letters'];
+
 function showTab(name) {
-  for (const tab of ['text', 'synth']) {
+  $('synthBar').hidden = name !== 'synth' && name !== 'letters';
+  for (const tab of TABS) {
     $(tab + 'Tab').setAttribute('aria-selected', tab === name);
     $(tab + 'Tab').tabIndex = tab === name ? 0 : -1;
     $(tab + 'Panel').hidden = tab !== name;
   }
 }
-for (const [name, other] of [['text', 'synth'], ['synth', 'text']]) {
+TABS.forEach((name, i) => {
   $(name + 'Tab').onclick = () => showTab(name);
   $(name + 'Tab').onkeydown = e => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { showTab(other); $(other + 'Tab').focus(); }
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const next = TABS[(i + step + TABS.length) % TABS.length];
+    showTab(next);
+    $(next + 'Tab').focus();
   };
-}
+});
 
 function showLetters() {
   const edited = settings.synth.letters[editing.lang];
@@ -152,6 +164,7 @@ function showSynth() {
   const show = (prefix, params, values) => {
     for (const p of params) {
       $(prefix + p.id).value = values[p.id];
+      paintSlider(prefix + p.id, ['±%', 'dB', 'st'].includes(p.unit) ? p.value : p.min);
       $(prefix + p.id + 'Out').textContent = UNITS[p.unit](values[p.id]);
     }
   };

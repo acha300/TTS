@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const KEY = 'texto-a-voz';
+const KEY = 'texto-a-voz'; // nombre anterior de la app: cambiarlo perdería los datos guardados
 const EXPORT_RATE = 24000;
 let { language, theme } = window.api.preferences;
 const t = (key, vars) => translate(language, key, vars);
@@ -82,6 +82,7 @@ function setStatus(key, vars = {}) {
 
 function setState(next, key = '', vars = {}) {
   state = next;
+  document.body.dataset.state = next;
   const reading = next === 'playing' || next === 'paused';
   $('text').hidden = reading;
   $('reader').hidden = !reading;
@@ -93,7 +94,7 @@ function setState(next, key = '', vars = {}) {
   $('export').disabled = next !== 'idle' || !voices.length;
   $('open').disabled = $('clear').disabled = next !== 'idle';
   // El audio guardado debe salir con los ajustes que había al empezar
-  for (const el of document.querySelectorAll(':is(aside, #synthPanel) :is(select, input, button)')) el.disabled = next === 'exporting';
+  for (const el of document.querySelectorAll('.settings :is(select, input, button)')) el.disabled = next === 'exporting';
   if (next !== 'exporting') updateProfileButtons();
   showSynth();
   setStatus(key, vars);
@@ -105,6 +106,7 @@ function halt() {
   clearTimeout(restartTimer);
   if (source) { source.onended = null; try { source.stop(); } catch {} source = null; }
   if (ctx) { ctx.close(); ctx = null; chain = null; }
+  stopMeter();
 }
 
 async function playFrom(from) {
@@ -115,6 +117,7 @@ async function playFrom(from) {
   position = from;
   ctx = new AudioContext();
   chain = createVoiceChain(ctx, settings);
+  startMeter(ctx, chain.output);
   setState('playing', 'reading');
   if (chunks[0]) highlight(chunks[0].start, chunks[0].start + chunks[0].text.trimEnd().length);
   const prepare = async chunk => {
@@ -279,9 +282,19 @@ function settingChanged(needsSynth) {
   }, 250);
 }
 
+// Rellena el deslizador desde su valor neutro, para ver de un vistazo qué se ha cambiado
+function paintSlider(id, neutral) {
+  const { value, min, max, style } = $(id);
+  const at = v => (v - min) / (max - min) * 100;
+  style.setProperty('--from', Math.min(at(neutral), at(value)) + '%');
+  style.setProperty('--to', Math.max(at(neutral), at(value)) + '%');
+}
+const neutralOf = c => (c.show === signed || c.show === decibels ? DEFAULTS[c.id] : c.min);
+
 function showSettings() {
   for (const c of CONTROLS) {
     $(c.id).value = settings[c.id];
+    paintSlider(c.id, neutralOf(c));
     $(c.id + 'Out').textContent = c.show(+settings[c.id]);
   }
   $('phone').checked = settings.phone;
@@ -301,6 +314,7 @@ for (const c of CONTROLS) {
   addSlider(c.group + 'Controls', c.id, c, value => {
     settings[c.id] = value;
     $(c.id + 'Out').textContent = c.show(value);
+    paintSlider(c.id, neutralOf(c));
     markCustom();
     settingChanged(c.synth);
   }, 'c_' + c.id);

@@ -3,104 +3,124 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'">
-<title>Texto a voz</title>
+<title>TTS</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-state="idle">
+<nav class="rail">
+  <h1>TTS</h1>
+  <div class="tabs" role="tablist" aria-orientation="vertical" data-i18n-aria-label="tabsLabel" aria-label="Secciones">
+    <button role="tab" id="textTab" aria-controls="textPanel" aria-selected="true" data-i18n="textTab">Texto</button>
+    <button role="tab" id="voiceTab" aria-controls="voicePanel" aria-selected="false" tabindex="-1" data-i18n="voiceTab">Voz</button>
+    <button role="tab" id="soundTab" aria-controls="soundPanel" aria-selected="false" tabindex="-1" data-i18n="soundTab">Sonido</button>
+    <button role="tab" id="synthTab" aria-controls="synthPanel" aria-selected="false" tabindex="-1" data-i18n="synthTab">Voz sintética</button>
+    <button role="tab" id="lettersTab" aria-controls="lettersPanel" aria-selected="false" tabindex="-1" data-i18n="lettersTab">Letras</button>
+  </div>
+  <div class="preferences">
+    <label for="language" data-i18n="language">Idioma</label>
+    <select id="language"><option value="es" lang="es">Español</option><option value="en" lang="en">English</option></select>
+    <label for="theme" data-i18n="theme">Tema</label>
+    <select id="theme">
+      <option value="system" data-i18n="system">Según Windows</option>
+      <option value="light" data-i18n="light">Claro</option>
+      <option value="dark" data-i18n="dark">Oscuro</option>
+    </select>
+  </div>
+</nav>
+
 <main>
-  <section class="work">
-    <div class="tabs" role="tablist" data-i18n-aria-label="tabsLabel" aria-label="Secciones">
-      <button role="tab" id="textTab" aria-controls="textPanel" aria-selected="true" data-i18n="textTab">Texto</button>
-      <button role="tab" id="synthTab" aria-controls="synthPanel" aria-selected="false" tabindex="-1" data-i18n="synthTab">Voz sintética</button>
+  <section id="textPanel" class="panel sheet" role="tabpanel" aria-labelledby="textTab">
+    <div class="bar">
+      <button id="open" data-i18n="openFile">Abrir archivo .txt</button>
+      <button id="clear" data-i18n="clearText">Borrar texto</button>
+      <span id="count"></span>
+      <input type="file" id="file" accept=".txt,.md,text/plain" hidden>
     </div>
-    <div class="editor" id="textPanel" role="tabpanel" aria-labelledby="textTab">
-      <textarea id="text" data-i18n-aria-label="textLabel" data-i18n-placeholder="placeholder" aria-label="Texto para leer" placeholder="Escribe o pega aquí el texto que quieres escuchar"></textarea>
-      <div id="reader" tabindex="0" data-i18n-aria-label="readerLabel" aria-label="Texto en lectura" hidden></div>
-      <div class="bar">
-        <button id="open" data-i18n="openFile">Abrir archivo .txt</button>
-        <button id="clear" data-i18n="clearText">Borrar texto</button>
-        <span id="count"></span>
-        <input type="file" id="file" accept=".txt,.md,text/plain" hidden>
+    <textarea id="text" data-i18n-aria-label="textLabel" data-i18n-placeholder="placeholder" aria-label="Texto para leer" placeholder="Escribe o pega aquí el texto que quieres escuchar"></textarea>
+    <div id="reader" tabindex="0" data-i18n-aria-label="readerLabel" aria-label="Texto en lectura" hidden></div>
+  </section>
+
+  <section id="voicePanel" class="panel settings" role="tabpanel" aria-labelledby="voiceTab" hidden>
+    <header>
+      <h2 data-i18n="speechGroup">Forma de hablar</h2>
+      <button id="addVoices" data-i18n="addVoices">Añadir voces de Windows</button>
+    </header>
+    <div id="speechControls" class="columns"></div>
+    <header>
+      <h2 data-i18n="profile">Perfil</h2>
+      <button id="saveProfile" data-i18n="saveProfile">Guardar como perfil</button>
+      <button id="deleteProfile" data-i18n="deleteProfile">Eliminar perfil</button>
+    </header>
+    <p class="hint" data-i18n="profileHint">Un perfil guarda la voz, la forma de hablar, el sonido y las letras. Elige uno en la barra inferior.</p>
+  </section>
+
+  <section id="soundPanel" class="panel settings" role="tabpanel" aria-labelledby="soundTab" hidden>
+    <header><h2 data-i18n="soundGroup">Sonido</h2></header>
+    <div id="soundControls" class="faders"></div>
+    <label class="check"><input type="checkbox" id="phone"> <span data-i18n="phone">Sonar como por teléfono</span></label>
+  </section>
+
+  <div id="synthBar" class="settings" hidden>
+    <label for="alphabet" data-i18n="alphabet">Idioma de la voz</label>
+    <select id="alphabet"><option value="es" data-i18n="spanish">Español</option><option value="en" data-i18n="english">Inglés</option></select>
+    <button id="useSynth" class="primary"></button>
+  </div>
+
+  <section id="synthPanel" class="panel settings" role="tabpanel" aria-labelledby="synthTab" hidden>
+    <header><h2 data-i18n="voiceValues">Valores de la voz</h2></header>
+    <div class="columns">
+      <div class="field">
+        <label for="baseVoice" data-i18n="baseVoice">Voz base</label>
+        <select id="baseVoice"></select>
+      </div>
+      <div class="field">
+        <label for="wave" data-i18n="wave">Tipo de onda</label>
+        <select id="wave"></select>
       </div>
     </div>
-    <div class="synth" id="synthPanel" role="tabpanel" aria-labelledby="synthTab" hidden>
-      <div class="columns">
-        <div class="field">
-          <label for="baseVoice" data-i18n="baseVoice">Voz base</label>
-          <select id="baseVoice"></select>
-        </div>
-        <div class="field">
-          <label for="wave" data-i18n="wave">Tipo de onda</label>
-          <select id="wave"></select>
-        </div>
-      </div>
-      <h2 data-i18n="voiceValues">Valores de la voz</h2>
-      <div id="voiceValues" class="columns"></div>
-      <h2 data-i18n="lettersTitle">Letras</h2>
-      <div class="alphabet">
-        <label for="alphabet" data-i18n="alphabet">Alfabeto</label>
-        <select id="alphabet"><option value="es" data-i18n="spanish">Español</option><option value="en" data-i18n="english">Inglés</option></select>
-        <button id="useSynth" class="primary"></button>
-        <button id="resetAlphabet" data-i18n="resetAlphabet">Restablecer alfabeto</button>
-      </div>
+    <div id="voiceValues" class="columns"></div>
+  </section>
+
+  <section id="lettersPanel" class="panel settings" role="tabpanel" aria-labelledby="lettersTab" hidden>
+    <div class="keyboard">
       <div id="letters" role="group" data-i18n-aria-label="lettersTitle" aria-label="Letras"></div>
-      <div class="letter">
-        <h3 id="letterTitle"></h3>
-        <div class="row">
-          <button id="playLetter" data-i18n="playLetter">Escuchar letra</button>
-          <button id="playWord"></button>
-          <button id="resetLetter" data-i18n="resetLetter">Restablecer letra</button>
-        </div>
+      <button id="resetAlphabet" data-i18n="resetAlphabet">Restablecer alfabeto</button>
+    </div>
+    <div class="letter">
+      <header>
+        <h2 id="letterTitle"></h2>
+        <button id="resetLetter" data-i18n="resetLetter">Restablecer letra</button>
+      </header>
+      <div class="row">
+        <button id="playLetter" data-i18n="playLetter">Escuchar letra</button>
+        <button id="playWord"></button>
       </div>
       <div class="field">
         <label for="sound" data-i18n="sound">Suena como</label>
         <select id="sound"></select>
       </div>
-      <div id="letterValues" class="columns"></div>
-    </div>
-    <div class="actions">
-      <button id="play" data-i18n-title="playShortcut" title="Ctrl + Intro" disabled>Escuchar</button>
-      <button id="stop" disabled>Detener</button>
-      <button id="export" data-i18n="saveAudio" disabled>Guardar audio</button>
-      <p id="status" role="status"></p>
+      <div id="letterValues"></div>
     </div>
   </section>
-
-  <aside data-i18n-aria-label="settingsLabel" aria-label="Ajustes de voz">
-    <div class="preferences">
-      <div class="field">
-        <label for="language" data-i18n="language">Idioma</label>
-        <select id="language"><option value="es" lang="es">Español</option><option value="en" lang="en">English</option></select>
-      </div>
-      <div class="field">
-        <label for="theme" data-i18n="theme">Tema</label>
-        <select id="theme">
-          <option value="system" data-i18n="system">Según Windows</option>
-          <option value="light" data-i18n="light">Claro</option>
-          <option value="dark" data-i18n="dark">Oscuro</option>
-        </select>
-      </div>
-    </div>
-    <div class="field">
-      <label for="profile" data-i18n="profile">Perfil</label>
-      <select id="profile"></select>
-      <div class="row">
-        <button id="saveProfile" data-i18n="saveProfile">Guardar como perfil</button>
-        <button id="deleteProfile" data-i18n="deleteProfile">Eliminar</button>
-      </div>
-    </div>
-    <div class="field">
-      <label for="voice" data-i18n="voice">Voz</label>
-      <select id="voice"></select>
-      <div class="row"><button id="addVoices" data-i18n="addVoices">Añadir voces de Windows</button></div>
-    </div>
-    <h2 data-i18n="speechGroup">Forma de hablar</h2>
-    <div id="speechControls"></div>
-    <h2 data-i18n="soundGroup">Sonido</h2>
-    <div id="soundControls"></div>
-    <label class="check"><input type="checkbox" id="phone"> <span data-i18n="phone">Sonar como por teléfono</span></label>
-  </aside>
 </main>
+
+<footer class="dock">
+  <div class="transport">
+    <button id="play" data-i18n-title="playShortcut" title="Ctrl + Intro" disabled>Escuchar</button>
+    <button id="stop" disabled>Detener</button>
+  </div>
+  <div class="signal">
+    <canvas id="meter" aria-hidden="true"></canvas>
+    <p id="status" role="status"></p>
+  </div>
+  <div class="source settings">
+    <label for="voice" data-i18n="voice">Voz</label>
+    <select id="voice"></select>
+    <label for="profile" data-i18n="profile">Perfil</label>
+    <select id="profile"></select>
+  </div>
+  <button id="export" data-i18n="saveAudio" disabled>Guardar audio</button>
+</footer>
 
 <dialog id="profileDialog">
   <form method="dialog">
@@ -119,6 +139,7 @@
 <script src="audio.js"></script>
 <script src="synth-params.js"></script>
 <script src="app.js"></script>
+<script src="meter.js"></script>
 <script src="synth-panel.js"></script>
 <script src="start.js"></script>
 </body>
