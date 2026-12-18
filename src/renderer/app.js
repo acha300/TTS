@@ -22,7 +22,7 @@ const CONTROLS = [
   { id: 'echo', group: 'sound', min: 0, max: 1, step: 0.05, show: percent },
   { id: 'robot', group: 'sound', min: 0, max: 1, step: 0.05, show: percent },
 ];
-const DEFAULTS = { rate: 1, pitch: 1, timbre: 1, pause: 0.3, volume: 1, bass: 0, treble: 0, reverb: 0, echo: 0, robot: 0, phone: false };
+const DEFAULTS = { rate: 1, pitch: 1, timbre: 1, pause: 0.3, volume: 0.5, bass: 0, treble: 0, reverb: 0, echo: 0, robot: 0, phone: false };
 // Los nombres se guardan tal cual; i18n.js tiene su traducción
 const PRESETS = {
   Natural: {},
@@ -40,6 +40,8 @@ const PRESETS = {
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
 const settings = { ...DEFAULTS, ...saved.settings };
+// El volumen inicial pasó del 100 % al 50 %: se aplica una vez a quien no lo había tocado
+if (!saved.revision && settings.volume === 1) settings.volume = DEFAULTS.volume;
 const profiles = saved.profiles || {};
 let profile = saved.profile || 'preset:Natural';
 let voices = [];
@@ -52,7 +54,7 @@ let message = ['', {}]; // último estado mostrado, para traducirlo al cambiar d
 let ctx = null, chain = null, source = null, restartTimer = null;
 
 function save() {
-  localStorage.setItem(KEY, JSON.stringify({ text: $('text').value, settings, profiles, profile }));
+  localStorage.setItem(KEY, JSON.stringify({ text: $('text').value, settings, profiles, profile, revision: 1 }));
 }
 
 // ---------- Lectura ----------
@@ -359,6 +361,16 @@ $('profile').onchange = () => {
   showSynth();
   updateProfileButtons();
   settingChanged(true);
+};
+$('resetVoice').onclick = () => {
+  const { letters } = settings.synth;
+  Object.assign(settings, DEFAULTS, { synth: { ...normalizeSynth(), letters } });
+  profile = $('profile').value = 'preset:Natural';
+  showSettings();
+  showSynth();
+  updateProfileButtons();
+  settingChanged(true);
+  setStatus('voiceReset');
 };
 $('saveProfile').onclick = () => {
   $('profileName').value = profile.startsWith('user:') ? profile.slice(5) : '';

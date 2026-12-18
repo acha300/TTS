@@ -70,6 +70,12 @@ test('los dos idiomas tienen los mismos textos', () => {
   for (const key in STRINGS.es) assert.equal(vars(STRINGS.en[key]), vars(STRINGS.es[key]), key);
 });
 
+test('empieza sin texto y con el volumen al 50 %', async () => {
+  assert.equal(await page.inputValue('#text'), '');
+  assert.equal(await page.getAttribute('#text', 'placeholder'), 'Inserte texto aquí');
+  assert.equal(await page.inputValue('#volume'), '0.5');
+});
+
 test('lee, pausa, continúa y aplica cambios sin perder el punto', async () => {
   await set('volume', 0);
   await page.fill('#text', 'Uno dos tres cuatro cinco seis. Siete ocho nueve diez.');
@@ -189,6 +195,35 @@ test('cambia de idioma y de tema, y los conserva al reabrir', async () => {
   }
   await page.selectOption('#language', 'es');
   assert.equal(await page.textContent('#play'), 'Escuchar');
+});
+
+test('actualiza el volumen y el texto de ejemplo de versiones anteriores, una sola vez', async () => {
+  const stored = await page.evaluate(() => localStorage.getItem(KEY));
+  const load = async data => {
+    await page.evaluate(d => localStorage.setItem(KEY, JSON.stringify(d)), data);
+    await page.reload();
+    await page.waitForSelector('#play:enabled');
+    return [await page.inputValue('#volume'), await page.inputValue('#text')];
+  };
+  const text = 'Hola. Esta es tu aplicación TTS. Escribe aquí lo que quieras y pulsa Escuchar.';
+  assert.deepEqual(await load({ text, settings: { volume: 1 } }), ['0.5', '']);
+  assert.deepEqual(await load({ text: 'Mío', settings: { volume: 0.8 } }), ['0.8', 'Mío']);
+  assert.deepEqual(await load({ text: 'Mío', settings: { volume: 1 }, revision: 1 }), ['1', 'Mío']);
+  await load(JSON.parse(stored));
+});
+
+test('reiniciar la voz recupera los valores originales y conserva las letras', async () => {
+  const stored = await page.evaluate(() => localStorage.getItem(KEY));
+  await set('rate', 2);
+  await set('echo', 0.5);
+  await set('v-f0', 300);
+  await set('l-duration', 2);
+  await page.click('#resetVoice');
+  assert.deepEqual(await page.evaluate(() => ['rate', 'echo', 'volume', 'v-f0', 'l-duration', 'profile'].map(id => $(id).value)),
+    ['1', '0', '0.5', '120', '2', 'preset:Natural']);
+  await page.evaluate(s => localStorage.setItem(KEY, s), stored);
+  await page.reload();
+  await page.waitForSelector('#play:enabled');
 });
 
 test('edita y usa la voz sintética, y la conserva al reabrir', async () => {

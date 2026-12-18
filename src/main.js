@@ -16,6 +16,12 @@ const engine = new SpeechEngine(
   path.join(__dirname, 'speech-worker.ps1').replace('app.asar', 'app.asar.unpacked'),
   t,
 );
+// Los botones de la ventana usan el color de fondo de la app, para que no se note la barra
+const TITLE_BAR = {
+  light: { color: '#e7eaf2', symbolColor: '#1a1c3a', height: 36 },
+  dark: { color: '#0c0c0c', symbolColor: '#f1f1f1', height: 36 },
+};
+const titleBar = () => TITLE_BAR[nativeTheme.shouldUseDarkColors ? 'dark' : 'light'];
 let window = null;
 let exportPath = null;
 
@@ -38,7 +44,9 @@ function createWindow() {
   window = new BrowserWindow({
     width: 1180, height: 800, minWidth: 760, minHeight: 600,
     title: t('title'),
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#10112a' : '#e7eaf2',
+    backgroundColor: titleBar().color,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: titleBar(),
     show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   });
@@ -106,6 +114,10 @@ else {
     window.focus();
   });
   app.whenReady().then(() => { Menu.setApplicationMenu(null); loadPreferences(); createWindow(); });
+  nativeTheme.on('updated', () => {
+    window?.setTitleBarOverlay(titleBar());
+    window?.setBackgroundColor(titleBar().color);
+  });
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => engine.stop());
 }

@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-state="idle">
+<div class="titlebar"></div>
 <nav class="rail">
   <h1>TTS</h1>
   <div class="tabs" role="tablist" aria-orientation="vertical" data-i18n-aria-label="tabsLabel" aria-label="Secciones">
@@ -36,7 +37,7 @@
       <span id="count"></span>
       <input type="file" id="file" accept=".txt,.md,text/plain" hidden>
     </div>
-    <textarea id="text" data-i18n-aria-label="textLabel" data-i18n-placeholder="placeholder" aria-label="Texto para leer" placeholder="Escribe o pega aquí el texto que quieres escuchar"></textarea>
+    <textarea id="text" data-i18n-aria-label="textLabel" data-i18n-placeholder="placeholder" aria-label="Texto para leer" placeholder="Inserte texto aquí"></textarea>
     <div id="reader" tabindex="0" data-i18n-aria-label="readerLabel" aria-label="Texto en lectura" hidden></div>
   </section>
 
@@ -119,7 +120,10 @@
     <label for="profile" data-i18n="profile">Perfil</label>
     <select id="profile"></select>
   </div>
-  <button id="export" data-i18n="saveAudio" disabled>Guardar audio</button>
+  <div class="finish">
+    <div class="settings"><button id="resetVoice" data-i18n="resetVoice" data-i18n-title="resetVoiceHint">Reiniciar voz</button></div>
+    <button id="export" data-i18n="saveAudio" disabled>Guardar audio</button>
+  </div>
 </footer>
 
 <dialog id="profileDialog">
