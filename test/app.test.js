@@ -1,0 +1,132 @@
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { _electron } = require('playwright-core');
+const { splitText } = require('../src/renderer/text');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'texto-a-voz-'));
+// APP_EXE permite probar la app ya empaquetada
+const launch = () => _electron.launch(process.env.APP_EXE
+  ? { executablePath: process.env.APP_EXE, args: [`--user-data-dir=${dir}`] }
+  : { executablePath: require('electron'), args: [path.join(__dirname, '..'), `--user-data-dir=${dir}`] });
+let app, page;
+const errors = [];
+
+async function open() {
+  app = await launch();
+  page = await app.firstWindow();
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.waitForSelector('#play:enabled');
+}
+const set = (id, value) => page.evaluate(([id, value]) => {
+  document.getElementById(id).value = value;
+  document.getElementById(id).dispatchEvent(new Event('input'));
+}, [id, value]);
+const status = text => page.waitForFunction(
+  t => document.getElementById('status').textContent.includes(t), text, { timeout: 30000 });
+const exportTo = async name => {
+  const file = path.join(dir, name);
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+  }, file);
+  await page.click('#export');
+  await status('Audio guardado');
+  return fs.readFileSync(file);
+};
+
+before(open);
+after(async () => { await app?.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10 }); });
+
+test('divide el texto sin perder nada', () => {
+  const text = 'palabra '.repeat(200) + '\n\nFin. ¿Qué tal? 3.5 euros.';
+  const chunks = splitText(text);
+  assert.ok(chunks.every(c => c.text.length <= 400));
+  assert.equal(chunks.map(c => c.text).join('').replace(/\s/g, ''), text.replace(/\s/g, ''));
+});
+
+test('lee, pausa, continúa y aplica cambios sin perder el punto', async () => {
+  await set('volume', 0);
+  await page.fill('#text', 'Uno dos tres cuatro cinco seis. Siete ocho nueve diez.');
+  await page.click('#play');
+  await page.waitForFunction(() => position >= 8);
+  await page.click('#play');
+  await page.waitForFunction(() => ctx.state === 'suspended');
+  const paused = await page.evaluate(() => position);
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => position), paused);
+  await set('pitch', 1.5);
+  await page.click('#play');
+  await page.waitForFunction(p => position > p, paused);
+  await set('rate', 1.5);
+  await page.waitForFunction(() => document.querySelector('mark')?.textContent === 'ocho');
+  await status('Lectura terminada');
+});
+
+test('detiene la lectura', async () => {
+  await page.click('#play');
+  await page.click('#stop');
+  await status('Lectura detenida');
+  assert.ok(await page.isVisible('#text'));
+});
+
+test('todos los perfiles incluidos generan audio sin saturar', async () => {
+  await page.fill('#text', 'Hola a todos. Buenos días.');
+  const result = {};
+  for (const name of await page.evaluate(() => Object.keys(PRESETS))) {
+    await page.selectOption('#profile', 'preset:' + name);
+    const wav = await exportTo(`${name}.wav`);
+    assert.equal(wav.toString('latin1', 0, 4), 'RIFF');
+    const pcm = new Int16Array(wav.buffer.slice(wav.byteOffset + 44, wav.byteOffset + wav.length));
+    const peak = pcm.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+    result[name] = { seconds: +(pcm.length / 24000).toFixed(2), peak };
+    assert.ok(peak > 2000, `${name} no suena`);
+    // Un pico al máximo significa que la mezcla superó el límite y hubo que bajarla
+    assert.ok(peak < 32767, `${name} satura`);
+  }
+  console.log(result);
+  assert.ok(result['Lectura pausada'].seconds > result.Natural.seconds);
+});
+
+test('guarda un MP3 válido', async () => {
+  await page.selectOption('#profile', 'preset:Natural');
+  const mp3 = await exportTo('voz.mp3');
+  assert.ok(mp3[0] === 0xff && (mp3[1] & 0xe0) === 0xe0);
+  const seconds = await page.evaluate(async bytes => {
+    const c = new OfflineAudioContext(1, 1, 24000);
+    return (await c.decodeAudioData(new Uint8Array(bytes).buffer)).duration;
+  }, [...mp3]);
+  assert.ok(seconds > 1);
+});
+
+test('abre archivos UTF-8 y ANSI', async () => {
+  for (const encoding of ['utf8', 'latin1']) {
+    await page.setInputFiles('#file', { name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from('¿Mañana habrá niños?', encoding) });
+    await page.waitForFunction(() => document.getElementById('text').value === '¿Mañana habrá niños?');
+    await page.click('#clear');
+  }
+});
+
+test('conserva texto, perfiles y ajustes al reabrir', async () => {
+  await page.fill('#text', 'Texto guardado');
+  await set('bass', 7);
+  await page.click('#saveProfile');
+  await page.fill('#profileName', 'Mi voz');
+  await page.click('#profileDialog .primary');
+  await status('Perfil guardado');
+  await app.close();
+  await open();
+  assert.equal(await page.inputValue('#text'), 'Texto guardado');
+  assert.equal(await page.inputValue('#profile'), 'user:Mi voz');
+  assert.equal(await page.inputValue('#bass'), '7');
+  await page.selectOption('#profile', 'preset:Robot');
+  await page.selectOption('#profile', 'user:Mi voz');
+  assert.equal(await page.inputValue('#bass'), '7');
+  if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
+  await page.click('#deleteProfile');
+  await status('Perfil eliminado');
+});
+
+test('sin errores en la ventana', () => assert.deepEqual(errors, []));

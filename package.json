@@ -1,0 +1,45 @@
+{
+  "name": "texto-a-voz",
+  "productName": "Texto a voz",
+  "version": "1.0.0",
+  "description": "AplicaciÃ³n de escritorio para Windows que convierte texto en voz",
+  "author": "acha300",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "build": {
+    "appId": "com.acha300.textoavoz",
+    "files": [
+      "src/**/*",
+      "node_modules/@breezystack/lamejs/**/*"
+    ],
+    "asarUnpack": [
+      "src/speech-worker.ps1"
+    ],
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerLanguages": [
+        "es_ES"
+      ],
+      "language": "3082",
+      "artifactName": "Instalar-Texto-a-voz-${version}.${ext}"
+    }
+  },
+  "dependencies": {
+    "@breezystack/lamejs": "^1.2.7"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
+  }
+}

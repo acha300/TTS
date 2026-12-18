@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Texto a voz</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section class="work">
+    <div class="editor">
+      <textarea id="text" aria-label="Texto para leer" placeholder="Escribe o pega aquí el texto que quieres escuchar"></textarea>
+      <div id="reader" tabindex="0" aria-label="Texto en lectura" hidden></div>
+      <div class="bar">
+        <button id="open">Abrir archivo .txt</button>
+        <button id="clear">Borrar texto</button>
+        <span id="count"></span>
+        <input type="file" id="file" accept=".txt,.md,text/plain" hidden>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="play" title="Ctrl + Intro" disabled>Escuchar</button>
+      <button id="stop" disabled>Detener</button>
+      <button id="export" disabled>Guardar audio</button>
+      <p id="status" role="status">Cargando voces…</p>
+    </div>
+  </section>
+
+  <aside aria-label="Ajustes de voz">
+    <div class="field">
+      <label for="profile">Perfil</label>
+      <select id="profile"></select>
+      <div class="row">
+        <button id="saveProfile">Guardar como perfil</button>
+        <button id="deleteProfile">Eliminar</button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="voice">Voz</label>
+      <select id="voice"></select>
+      <div class="row"><button id="addVoices">Añadir voces de Windows</button></div>
+    </div>
+    <h2>Forma de hablar</h2>
+    <div id="speechControls"></div>
+    <h2>Sonido</h2>
+    <div id="soundControls"></div>
+    <label class="check"><input type="checkbox" id="phone"> Sonar como por teléfono</label>
+  </aside>
+</main>
+
+<dialog id="profileDialog">
+  <form method="dialog">
+    <label for="profileName">Nombre del perfil</label>
+    <input id="profileName" maxlength="40" required autocomplete="off">
+    <div class="row">
+      <button value="save" class="primary">Guardar perfil</button>
+      <button value="cancel" formnovalidate>Cancelar</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="../../node_modules/@breezystack/lamejs/dist/lamejs.iife.js"></script>
+<script src="text.js"></script>
+<script src="audio.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

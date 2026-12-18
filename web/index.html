@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Texto a voz</title>
+<style>
+  :root {
+    --bg: #f3f5f4; --panel: #fff; --ink: #17211e; --muted: #5a6964;
+    --line: #d3dbd8; --accent: #0b6b57; --on-accent: #fff; --mark: #ffe08a; --mark-ink: #17211e;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111816; --panel: #1a2320; --ink: #e8efec; --muted: #9aaba5;
+      --line: #34413c; --accent: #5fd0b3; --on-accent: #0c1a16;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: 32px 16px 48px; }
+  h1 { font-size: 28px; margin: 0 0 20px; }
+  .editor { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .editor:focus-within { border-color: var(--accent); }
+  textarea, #reader {
+    display: block; width: 100%; height: 300px; padding: 18px; border: 0; margin: 0;
+    background: transparent; color: inherit; font: 18px/1.6 "Segoe UI", system-ui, sans-serif;
+    resize: vertical; outline: none; overflow-y: auto;
+  }
+  #reader { white-space: pre-wrap; overflow-wrap: anywhere; }
+  mark { background: var(--mark); color: var(--mark-ink); border-radius: 3px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); }
+  #count { color: var(--muted); font-size: 14px; margin-left: auto; }
+  button { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .bar button { border-color: transparent; padding: 6px 10px; font-size: 14px; }
+  #play { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; min-width: 130px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 8px; }
+  #status { color: var(--muted); min-height: 24px; margin: 0 0 20px; }
+  .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px 24px; }
+  label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+  output { font-weight: 400; color: var(--muted); }
+  select { width: 100%; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Texto a voz</h1>
+
+  <div class="editor">
+    <textarea id="text" aria-label="Texto para leer" placeholder="Escribe o pega aquí el texto que quieres escuchar"></textarea>
+    <div id="reader" tabindex="0" aria-label="Texto en lectura" hidden></div>
+    <div class="bar">
+      <button id="open">Abrir archivo .txt</button>
+      <button id="clear">Borrar texto</button>
+      <span id="count"></span>
+      <input type="file" id="file" accept=".txt,.md,text/plain" hidden>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button id="play">Escuchar</button>
+    <button id="stop" disabled>Detener</button>
+  </div>
+  <p id="status" role="status"></p>
+
+  <div class="settings">
+    <div><label for="lang">Idioma</label><select id="lang"></select></div>
+    <div><label for="voice">Voz</label><select id="voice"></select></div>
+    <div><label for="rate">Velocidad <output id="rateOut"></output></label><input type="range" id="rate" min="0.5" max="2" step="0.1" value="1"></div>
+    <div><label for="pitch">Tono <output id="pitchOut"></output></label><input type="range" id="pitch" min="0" max="2" step="0.1" value="1"></div>
+    <div><label for="volume">Volumen <output id="volumeOut"></output></label><input type="range" id="volume" min="0" max="1" step="0.05" value="1"></div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const synth = window.speechSynthesis;
+const KEY = 'texto-a-voz';
+const MAX_CHUNK = 220; // Chrome corta las lecturas largas, por eso se lee por fragmentos
+
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+
+let voices = [];
+let state = 'idle';   // idle | playing | paused
+let chunks = [];      // [{start, text}]
+let index = 0;
+let position = 0;     // carácter donde va la lectura
+let session = 0;      // invalida eventos de lecturas canceladas
+let current = null;   // referencia viva: evita que el navegador pierda los eventos
+let timer = null;
+
+function save() {
+  saved = { text: $('text').value, lang: $('lang').value || saved.lang, voice: $('voice').value || saved.voice,
+            rate: $('rate').value, pitch: $('pitch').value, volume: $('volume').value };
+  try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {}
+}
+
+function splitText(text, from) {
+  const out = [];
+  let start = from;
+  while (start < text.length) {
+    let end = Math.min(start + MAX_CHUNK, text.length);
+    const piece = text.slice(start, end);
+    const sentence = piece.match(/^[\s\S]*?(?:[.!?…]+["»”)]*\s+|\n+)/);
+    if (sentence) end = start + sentence[0].length;
+    else if (end < text.length) {
+      const space = piece.search(/\s\S*$/);
+      if (space > 0) end = start + space + 1;
+    }
+    const chunk = text.slice(start, end);
+    if (/[\p{L}\p{N}]/u.test(chunk)) out.push({ start, text: chunk });
+    start = end;
+  }
+  return out;
+}
+
+function highlight(start, end) {
+  const text = $('text').value;
+  const mark = document.createElement('mark');
+  mark.textContent = text.slice(start, end);
+  const reader = $('reader');
+  reader.replaceChildren(text.slice(0, start), mark, text.slice(end));
+  const r = reader.getBoundingClientRect(), m = mark.getBoundingClientRect();
+  if (m.top < r.top + 20 || m.bottom > r.bottom - 20) reader.scrollTop += m.top - r.top - r.height / 3;
+}
+
+function setState(next, message = '') {
+  state = next;
+  const active = next !== 'idle';
+  if (active) $('reader').style.height = $('text').offsetHeight ? $('text').offsetHeight + 'px' : $('reader').style.height;
+  $('text').hidden = active;
+  $('reader').hidden = !active;
+  $('play').textContent = next === 'playing' ? 'Pausar' : next === 'paused' ? 'Continuar' : 'Escuchar';
+  $('stop').disabled = !active;
+  $('open').disabled = $('clear').disabled = active;
+  $('status').textContent = message;
+}
+
+function speakNext(id) {
+  if (id !== session) return;
+  if (index >= chunks.length) { position = 0; setState('idle', 'Lectura terminada.'); return; }
+  const chunk = chunks[index];
+  position = chunk.start;
+  const u = current = new SpeechSynthesisUtterance(chunk.text);
+  const voice = voices.find(v => v.voiceURI === $('voice').value);
+  if (voice) { u.voice = voice; u.lang = voice.lang; }
+  u.rate = +$('rate').value;
+  u.pitch = +$('pitch').value;
+  u.volume = +$('volume').value;
+  highlight(chunk.start, chunk.start + chunk.text.trimEnd().length);
+  u.onboundary = e => {
+    if (id !== session || (e.name && e.name !== 'word')) return;
+    const word = chunk.text.slice(e.charIndex).match(/^\S+/);
+    if (!word) return;
+    position = chunk.start + e.charIndex;
+    highlight(position, position + word[0].length);
+  };
+  u.onend = () => { if (id === session) { index++; speakNext(id); } };
+  u.onerror = e => {
+    if (id !== session) return;
+    session++;
+    position = 0;
+    setState('idle', `No se pudo leer el texto (${e.error}). Prueba con otra voz.`);
+  };
+  synth.speak(u);
+}
+
+function playFrom(from) {
+  const id = ++session;
+  synth.cancel();
+  chunks = splitText($('text').value, from);
+  index = 0;
+  setState('playing', 'Leyendo…');
+  speakNext(id);
+}
+
+function halt() { session++; clearTimeout(timer); synth.cancel(); }
+
+$('play').onclick = () => {
+  if (state === 'playing') { halt(); setState('paused', 'En pausa.'); return; }
+  if (state === 'paused') { playFrom(position); return; }
+  if (!/[\p{L}\p{N}]/u.test($('text').value)) {
+    $('status').textContent = 'Escribe primero algún texto.';
+    $('text').focus();
+    return;
+  }
+  playFrom(0);
+};
+$('stop').onclick = () => { halt(); position = 0; setState('idle', 'Lectura detenida.'); };
+
+// Los cambios de voz y ajustes se aplican sin perder el punto de lectura
+function settingChanged() {
+  save();
+  if (state !== 'playing') return;
+  clearTimeout(timer);
+  timer = setTimeout(() => { if (state === 'playing') playFrom(position); }, 250);
+}
+
+function showValues() {
+  $('rateOut').textContent = (+$('rate').value).toFixed(1) + '×';
+  $('pitchOut').textContent = (+$('pitch').value).toFixed(1);
+  $('volumeOut').textContent = Math.round($('volume').value * 100) + '%';
+}
+for (const id of ['rate', 'pitch', 'volume']) $(id).oninput = () => { showValues(); settingChanged(); };
+
+const langCode = v => v.lang.split(/[-_]/)[0].toLowerCase();
+
+function fillVoices() {
+  const lang = $('lang').value;
+  const list = voices.filter(v => langCode(v) === lang);
+  $('voice').replaceChildren(...list.map(v => new Option(`${v.name.replace(/ - .*$/, '')} (${v.lang})`, v.voiceURI)));
+  if (list.some(v => v.voiceURI === saved.voice)) $('voice').value = saved.voice;
+}
+
+function loadVoices() {
+  voices = synth.getVoices();
+  if (!voices.length) return;
+  const names = new Intl.DisplayNames(['es'], { type: 'language' });
+  const label = c => { try { return names.of(c); } catch { return c; } };
+  const langs = [...new Set(voices.map(langCode))].sort((a, b) => label(a).localeCompare(label(b)));
+  const wanted = [$('lang').value, saved.lang, 'es', langs[0]].find(l => langs.includes(l));
+  $('lang').replaceChildren(...langs.map(c => new Option(label(c), c)));
+  $('lang').value = wanted;
+  fillVoices();
+  if (state === 'idle') $('status').textContent = '';
+}
+
+$('lang').onchange = () => { fillVoices(); settingChanged(); };
+$('voice').onchange = settingChanged;
+
+function textChanged() {
+  const t = $('text').value;
+  const words = (t.match(/\S+/g) || []).length;
+  $('count').textContent = `${words} ${words === 1 ? 'palabra' : 'palabras'}, ${t.length} caracteres`;
+  save();
+}
+$('text').oninput = textChanged;
+$('clear').onclick = () => { $('text').value = ''; textChanged(); $('text').focus(); };
+$('open').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const file = $('file').files[0];
+  $('file').value = '';
+  if (!file) return;
+  const bytes = await file.arrayBuffer();
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  catch { text = new TextDecoder('windows-1252').decode(bytes); }
+  $('text').value = text;
+  textChanged();
+  $('status').textContent = `Archivo abierto: ${file.name}`;
+};
+window.addEventListener('pagehide', () => synth && synth.cancel());
+
+$('text').value = saved.text ?? 'Hola. Esta es tu aplicación de texto a voz. Escribe aquí lo que quieras y pulsa Escuchar.';
+for (const id of ['rate', 'pitch', 'volume']) if (saved[id]) $(id).value = saved[id];
+showValues();
+textChanged();
+
+if (!synth) {
+  $('play').disabled = true;
+  $('status').textContent = 'Este navegador no puede leer texto en voz alta. Abre la app en Edge o Chrome.';
+} else {
+  $('status').textContent = 'Cargando voces…';
+  synth.addEventListener('voiceschanged', loadVoices);
+  loadVoices();
+  setTimeout(() => {
+    if (!voices.length) $('status').textContent = 'No se encontraron voces. Instala una en Configuración de Windows, Hora e idioma, Voz.';
+  }, 3000);
+}
+</script>
+</body>
+</html>
