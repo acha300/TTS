@@ -1,7 +1,7 @@
 {
   "name": "texto-a-voz",
   "productName": "Texto a voz",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "AplicaciÃ³n de escritorio para Windows que convierte texto en voz",
   "author": "acha300",
   "private": true,
@@ -28,9 +28,9 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "installerLanguages": [
-        "es_ES"
+        "es_ES",
+        "en_US"
       ],
-      "language": "3082",
       "artifactName": "Instalar-Texto-a-voz-${version}.${ext}"
     }
   },

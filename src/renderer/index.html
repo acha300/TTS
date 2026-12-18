@@ -10,57 +10,72 @@
 <main>
   <section class="work">
     <div class="editor">
-      <textarea id="text" aria-label="Texto para leer" placeholder="Escribe o pega aquí el texto que quieres escuchar"></textarea>
-      <div id="reader" tabindex="0" aria-label="Texto en lectura" hidden></div>
+      <textarea id="text" data-i18n-aria-label="textLabel" data-i18n-placeholder="placeholder" aria-label="Texto para leer" placeholder="Escribe o pega aquí el texto que quieres escuchar"></textarea>
+      <div id="reader" tabindex="0" data-i18n-aria-label="readerLabel" aria-label="Texto en lectura" hidden></div>
       <div class="bar">
-        <button id="open">Abrir archivo .txt</button>
-        <button id="clear">Borrar texto</button>
+        <button id="open" data-i18n="openFile">Abrir archivo .txt</button>
+        <button id="clear" data-i18n="clearText">Borrar texto</button>
         <span id="count"></span>
         <input type="file" id="file" accept=".txt,.md,text/plain" hidden>
       </div>
     </div>
     <div class="actions">
-      <button id="play" title="Ctrl + Intro" disabled>Escuchar</button>
+      <button id="play" data-i18n-title="playShortcut" title="Ctrl + Intro" disabled>Escuchar</button>
       <button id="stop" disabled>Detener</button>
-      <button id="export" disabled>Guardar audio</button>
-      <p id="status" role="status">Cargando voces…</p>
+      <button id="export" data-i18n="saveAudio" disabled>Guardar audio</button>
+      <p id="status" role="status"></p>
     </div>
   </section>
 
-  <aside aria-label="Ajustes de voz">
-    <div class="field">
-      <label for="profile">Perfil</label>
-      <select id="profile"></select>
-      <div class="row">
-        <button id="saveProfile">Guardar como perfil</button>
-        <button id="deleteProfile">Eliminar</button>
+  <aside data-i18n-aria-label="settingsLabel" aria-label="Ajustes de voz">
+    <div class="preferences">
+      <div class="field">
+        <label for="language" data-i18n="language">Idioma</label>
+        <select id="language"><option value="es" lang="es">Español</option><option value="en" lang="en">English</option></select>
+      </div>
+      <div class="field">
+        <label for="theme" data-i18n="theme">Tema</label>
+        <select id="theme">
+          <option value="system" data-i18n="system">Según Windows</option>
+          <option value="light" data-i18n="light">Claro</option>
+          <option value="dark" data-i18n="dark">Oscuro</option>
+        </select>
       </div>
     </div>
     <div class="field">
-      <label for="voice">Voz</label>
-      <select id="voice"></select>
-      <div class="row"><button id="addVoices">Añadir voces de Windows</button></div>
+      <label for="profile" data-i18n="profile">Perfil</label>
+      <select id="profile"></select>
+      <div class="row">
+        <button id="saveProfile" data-i18n="saveProfile">Guardar como perfil</button>
+        <button id="deleteProfile" data-i18n="deleteProfile">Eliminar</button>
+      </div>
     </div>
-    <h2>Forma de hablar</h2>
+    <div class="field">
+      <label for="voice" data-i18n="voice">Voz</label>
+      <select id="voice"></select>
+      <div class="row"><button id="addVoices" data-i18n="addVoices">Añadir voces de Windows</button></div>
+    </div>
+    <h2 data-i18n="speechGroup">Forma de hablar</h2>
     <div id="speechControls"></div>
-    <h2>Sonido</h2>
+    <h2 data-i18n="soundGroup">Sonido</h2>
     <div id="soundControls"></div>
-    <label class="check"><input type="checkbox" id="phone"> Sonar como por teléfono</label>
+    <label class="check"><input type="checkbox" id="phone"> <span data-i18n="phone">Sonar como por teléfono</span></label>
   </aside>
 </main>
 
 <dialog id="profileDialog">
   <form method="dialog">
-    <label for="profileName">Nombre del perfil</label>
+    <label for="profileName" data-i18n="profileName">Nombre del perfil</label>
     <input id="profileName" maxlength="40" required autocomplete="off">
     <div class="row">
-      <button value="save" class="primary">Guardar perfil</button>
-      <button value="cancel" formnovalidate>Cancelar</button>
+      <button value="save" class="primary" data-i18n="saveProfileConfirm">Guardar perfil</button>
+      <button value="cancel" formnovalidate data-i18n="cancel">Cancelar</button>
     </div>
   </form>
 </dialog>
 
 <script src="../../node_modules/@breezystack/lamejs/dist/lamejs.iife.js"></script>
+<script src="i18n.js"></script>
 <script src="text.js"></script>
 <script src="audio.js"></script>
 <script src="app.js"></script>

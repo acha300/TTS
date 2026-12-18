@@ -4,15 +4,18 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { _electron } = require('playwright-core');
+const { STRINGS } = require('../src/renderer/i18n');
 const { splitText } = require('../src/renderer/text');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'texto-a-voz-'));
 // APP_EXE permite probar la app ya empaquetada
+// colorScheme null: deja que mande el tema de la app
 const launch = () => _electron.launch(process.env.APP_EXE
-  ? { executablePath: process.env.APP_EXE, args: [`--user-data-dir=${dir}`] }
-  : { executablePath: require('electron'), args: [path.join(__dirname, '..'), `--user-data-dir=${dir}`] });
+  ? { colorScheme: null, executablePath: process.env.APP_EXE, args: [`--user-data-dir=${dir}`] }
+  : { colorScheme: null, executablePath: require('electron'), args: [path.join(__dirname, '..'), `--user-data-dir=${dir}`] });
 let app, page;
 const errors = [];
+fs.writeFileSync(path.join(dir, 'preferences.json'), JSON.stringify({ language: 'es', theme: 'light' }));
 
 async function open() {
   app = await launch();
@@ -45,6 +48,12 @@ test('divide el texto sin perder nada', () => {
   const chunks = splitText(text);
   assert.ok(chunks.every(c => c.text.length <= 400));
   assert.equal(chunks.map(c => c.text).join('').replace(/\s/g, ''), text.replace(/\s/g, ''));
+});
+
+test('los dos idiomas tienen los mismos textos', () => {
+  assert.deepEqual(Object.keys(STRINGS.en).sort(), Object.keys(STRINGS.es).sort());
+  const vars = s => (s.match(/\{\w+\}/g) || []).sort().join();
+  for (const key in STRINGS.es) assert.equal(vars(STRINGS.en[key]), vars(STRINGS.es[key]), key);
 });
 
 test('lee, pausa, continúa y aplica cambios sin perder el punto', async () => {
@@ -124,9 +133,36 @@ test('conserva texto, perfiles y ajustes al reabrir', async () => {
   await page.selectOption('#profile', 'preset:Robot');
   await page.selectOption('#profile', 'user:Mi voz');
   assert.equal(await page.inputValue('#bass'), '7');
-  if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
   await page.click('#deleteProfile');
   await status('Perfil eliminado');
+});
+
+test('cambia de idioma y de tema, y los conserva al reabrir', async () => {
+  const dark = () => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  assert.equal(await dark(), false);
+  await page.fill('#text', 'Uno dos tres cuatro cinco seis siete ocho nueve diez.');
+  await set('volume', 0);
+  await page.click('#play');
+  await page.selectOption('#language', 'en');
+  assert.equal(await page.textContent('#play'), 'Pause');
+  assert.equal(await page.textContent('#status'), 'Reading…');
+  await page.click('#stop');
+  await page.selectOption('#theme', 'dark');
+  await page.waitForFunction(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  await app.close();
+  await open();
+  assert.equal(await dark(), true);
+  assert.equal(await page.title(), 'Text to speech');
+  assert.equal(await page.textContent('#play'), 'Listen');
+  // Ningún texto visible debe quedarse en español, salvo el del usuario
+  const visible = await page.evaluate(() => document.body.innerText);
+  for (const key in STRINGS.es) {
+    const es = STRINGS.es[key];
+    if (es !== STRINGS.en[key] && !es.includes('{')) assert.ok(!visible.split('\n').includes(es), es);
+  }
+  if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
+  await page.selectOption('#language', 'es');
+  assert.equal(await page.textContent('#play'), 'Escuchar');
 });
 
 test('sin errores en la ventana', () => assert.deepEqual(errors, []));

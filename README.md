@@ -8,6 +8,8 @@ Aplicación de escritorio para Windows 10 y 11 que lee texto en voz alta y lo gu
 - **Sonido:** volumen, graves, agudos, reverberación, eco, efecto robot y sonido de teléfono.
 - **Perfiles:** diez incluidos y los que guardes tú.
 
+La interfaz está en español e inglés, con tema claro, oscuro o el de Windows.
+
 Para tener más voces, pulsa «Añadir voces de Windows» e instala las que quieras. Aparecen al volver a la app.
 
 ## Desarrollo
@@ -26,6 +28,7 @@ npm run dist     # crea el instalador en dist/
 - `src/main.js`: ventana, diálogos y escritura de archivos.
 - `src/speech.js` y `src/speech-worker.ps1`: generan la voz con Windows.
 - `src/renderer/`: interfaz, efectos y codificación de audio.
+- `src/renderer/i18n.js`: textos en español e inglés.
 - `web/index.html`: versión de navegador. En Edge ofrece además las voces «Online (Natural)», que necesitan internet y envían el texto a Microsoft.
 
 La codificación MP3 usa [lamejs](https://github.com/shijinyu/lamejs) (LGPL-3.0).

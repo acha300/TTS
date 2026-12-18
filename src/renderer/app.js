@@ -1,6 +1,8 @@
 const $ = id => document.getElementById(id);
 const KEY = 'texto-a-voz';
 const EXPORT_RATE = 24000;
+let { language, theme } = window.api.preferences;
+const t = (key, vars) => translate(language, key, vars);
 
 const times = v => v.toFixed(2).replace(/0$/, '') + '×';
 const percent = v => Math.round(v * 100) + '%';
@@ -9,18 +11,19 @@ const signed = v => (v > 1 ? '+' : '') + Math.round((v - 1) * 100) + '%';
 
 // synth: cambia la voz generada; el resto se aplica al instante mientras suena
 const CONTROLS = [
-  { id: 'rate', label: 'Velocidad', group: 'speech', min: 0.5, max: 3, step: 0.05, show: times, synth: true },
-  { id: 'pitch', label: 'Tono', group: 'speech', min: 0, max: 2, step: 0.05, show: signed, synth: true },
-  { id: 'timbre', label: 'Timbre (grave a agudo)', group: 'speech', min: 0.7, max: 1.4, step: 0.02, show: signed, synth: true },
-  { id: 'pause', label: 'Pausa entre frases', group: 'speech', min: 0, max: 2, step: 0.1, show: v => v.toFixed(1) + ' s' },
-  { id: 'volume', label: 'Volumen', group: 'sound', min: 0, max: 1, step: 0.05, show: percent },
-  { id: 'bass', label: 'Graves', group: 'sound', min: -12, max: 12, step: 1, show: decibels },
-  { id: 'treble', label: 'Agudos', group: 'sound', min: -12, max: 12, step: 1, show: decibels },
-  { id: 'reverb', label: 'Reverberación', group: 'sound', min: 0, max: 1, step: 0.05, show: percent },
-  { id: 'echo', label: 'Eco', group: 'sound', min: 0, max: 1, step: 0.05, show: percent },
-  { id: 'robot', label: 'Efecto robot', group: 'sound', min: 0, max: 1, step: 0.05, show: percent },
+  { id: 'rate', group: 'speech', min: 0.5, max: 3, step: 0.05, show: times, synth: true },
+  { id: 'pitch', group: 'speech', min: 0, max: 2, step: 0.05, show: signed, synth: true },
+  { id: 'timbre', group: 'speech', min: 0.7, max: 1.4, step: 0.02, show: signed, synth: true },
+  { id: 'pause', group: 'speech', min: 0, max: 2, step: 0.1, show: v => v.toFixed(1) + ' s' },
+  { id: 'volume', group: 'sound', min: 0, max: 1, step: 0.05, show: percent },
+  { id: 'bass', group: 'sound', min: -12, max: 12, step: 1, show: decibels },
+  { id: 'treble', group: 'sound', min: -12, max: 12, step: 1, show: decibels },
+  { id: 'reverb', group: 'sound', min: 0, max: 1, step: 0.05, show: percent },
+  { id: 'echo', group: 'sound', min: 0, max: 1, step: 0.05, show: percent },
+  { id: 'robot', group: 'sound', min: 0, max: 1, step: 0.05, show: percent },
 ];
 const DEFAULTS = { rate: 1, pitch: 1, timbre: 1, pause: 0.3, volume: 1, bass: 0, treble: 0, reverb: 0, echo: 0, robot: 0, phone: false };
+// Los nombres se guardan tal cual; i18n.js tiene su traducción
 const PRESETS = {
   Natural: {},
   Narrador: { rate: 0.9, pitch: 0.9, timbre: 0.94, pause: 0.6, bass: 4, reverb: 0.05 },
@@ -45,6 +48,7 @@ let state = 'idle';     // idle | playing | paused | exporting
 let session = 0;        // invalida lecturas y exportaciones canceladas
 let position = 0;       // carácter donde va la lectura
 let stale = false;      // en pausa se cambió algo que obliga a regenerar la voz
+let message = ['', {}]; // último estado mostrado, para traducirlo al cambiar de idioma
 let ctx = null, chain = null, source = null, restartTimer = null;
 
 function save() {
@@ -70,22 +74,27 @@ function highlight(start, end) {
   if (m.top < r.top + 20 || m.bottom > r.bottom - 20) reader.scrollTop += m.top - r.top - r.height / 3;
 }
 
-function setState(next, message = '') {
+function setStatus(key, vars = {}) {
+  message = [key, vars];
+  $('status').textContent = key && t(key, vars);
+}
+
+function setState(next, key = '', vars = {}) {
   state = next;
   const reading = next === 'playing' || next === 'paused';
   $('text').hidden = reading;
   $('reader').hidden = !reading;
   $('text').readOnly = next === 'exporting';
-  $('play').textContent = next === 'playing' ? 'Pausar' : next === 'paused' ? 'Continuar' : 'Escuchar';
+  $('play').textContent = t(next === 'playing' ? 'pause' : next === 'paused' ? 'resume' : 'play');
   $('play').disabled = next === 'exporting' || !voices.length;
-  $('stop').textContent = next === 'exporting' ? 'Cancelar' : 'Detener';
+  $('stop').textContent = t(next === 'exporting' ? 'cancel' : 'stop');
   $('stop').disabled = next === 'idle';
   $('export').disabled = next !== 'idle' || !voices.length;
   $('open').disabled = $('clear').disabled = next !== 'idle';
   // El audio guardado debe salir con los ajustes que había al empezar
   for (const el of document.querySelectorAll('aside select, aside input, aside button')) el.disabled = next === 'exporting';
   if (next !== 'exporting') updateProfileButtons();
-  $('status').textContent = message;
+  setStatus(key, vars);
 }
 
 function halt() {
@@ -103,7 +112,7 @@ async function playFrom(from) {
   position = from;
   ctx = new AudioContext();
   chain = createVoiceChain(ctx, settings);
-  setState('playing', 'Leyendo…');
+  setState('playing', 'reading');
   if (chunks[0]) highlight(chunks[0].start, chunks[0].start + chunks[0].text.trimEnd().length);
   const prepare = async chunk => {
     const { audio, words } = await synthesize(chunk.text);
@@ -124,12 +133,12 @@ async function playFrom(from) {
     if (id !== session) return;
     halt();
     position = 0;
-    setState('idle', 'Lectura terminada.');
+    setState('idle', 'finished');
   } catch (e) {
     if (id !== session) return;
     halt();
     position = 0;
-    setState('idle', 'No se pudo leer el texto. ' + e.message);
+    setState('idle', 'readError', { error: e.message });
   }
 }
 
@@ -172,18 +181,18 @@ function playChunk(id, chunk, { buffer, words }, delay) {
 
 function hasText() {
   if (/[\p{L}\p{N}]/u.test($('text').value)) return true;
-  $('status').textContent = 'Escribe primero algún texto.';
+  setStatus('noText');
   $('text').focus();
   return false;
 }
 
 $('play').onclick = () => {
   if (state === 'playing') {
-    setState('paused', 'En pausa.');
+    setState('paused', 'paused');
     ctx.suspend();
   } else if (state === 'paused') {
     if (stale) { playFrom(position); return; }
-    setState('playing', 'Leyendo…');
+    setState('playing', 'reading');
     ctx.resume();
   } else if (state === 'idle' && hasText()) playFrom(0);
 };
@@ -192,7 +201,7 @@ $('stop').onclick = () => {
   const exporting = state === 'exporting';
   halt();
   position = 0;
-  setState('idle', exporting ? 'Se canceló el guardado.' : 'Lectura detenida.');
+  setState('idle', exporting ? 'saveCancelled' : 'stopped');
 };
 
 document.addEventListener('keydown', e => {
@@ -207,7 +216,7 @@ document.addEventListener('keydown', e => {
 $('export').onclick = async () => {
   if (!hasText()) return;
   const id = ++session;
-  setState('exporting', 'Elige dónde guardar el audio.');
+  setState('exporting', 'chooseFile');
   try {
     const target = await window.api.chooseExport();
     if (id !== session) return;
@@ -217,14 +226,14 @@ $('export').onclick = async () => {
     const parts = [];
     let time = 0;
     for (let i = 0; i < chunks.length; i++) {
-      $('status').textContent = `Generando voz: ${Math.round(i / chunks.length * 100)}%`;
+      setStatus('generating', { percent: Math.round(i / chunks.length * 100) });
       const { audio } = await synthesize(chunks[i].text);
       if (id !== session) return;
       const buffer = await decodeSpeech(decoder, audio);
       parts.push({ buffer, time });
       time += buffer.duration / settings.timbre + chunks[i].pause * settings.pause;
     }
-    $('status').textContent = 'Aplicando efectos…';
+    setStatus('applyingEffects');
     const last = parts[parts.length - 1];
     const end = last.time + last.buffer.duration / settings.timbre + (settings.reverb || settings.echo ? 2.5 : 0.1);
     const offline = new OfflineAudioContext(1, Math.ceil(end * EXPORT_RATE), EXPORT_RATE);
@@ -238,15 +247,15 @@ $('export').onclick = async () => {
     }
     const pcm = toPcm16((await offline.startRendering()).getChannelData(0));
     if (id !== session) return;
-    $('status').textContent = `Creando el archivo ${target.name}…`;
+    setStatus('creatingFile', { name: target.name });
     const bytes = target.format === 'wav'
       ? encodeWav(pcm, EXPORT_RATE)
       : await encodeMp3(pcm, EXPORT_RATE, () => id !== session);
     if (id !== session) return;
     await window.api.writeExport(bytes);
-    if (id === session) setState('idle', `Audio guardado: ${target.name}`);
+    if (id === session) setState('idle', 'audioSaved', { name: target.name });
   } catch (e) {
-    if (id === session) setState('idle', 'No se pudo guardar el audio. ' + e.message);
+    if (id === session) setState('idle', 'saveError', { error: e.message });
   }
 };
 
@@ -277,7 +286,7 @@ function showSettings() {
 for (const c of CONTROLS) {
   const box = document.createElement('div');
   box.className = 'slider';
-  box.innerHTML = `<div class="head"><label for="${c.id}">${c.label}</label><output id="${c.id}Out" for="${c.id}"></output></div>
+  box.innerHTML = `<div class="head"><label for="${c.id}" data-i18n="c_${c.id}"></label><output id="${c.id}Out" for="${c.id}"></output></div>
     <input type="range" id="${c.id}" min="${c.min}" max="${c.max}" step="${c.step}">`;
   $(c.group + 'Controls').append(box);
   $(c.id).oninput = () => {
@@ -297,17 +306,17 @@ $('voice').onchange = () => {
 function updateProfileButtons() { $('deleteProfile').disabled = !profile.startsWith('user:'); }
 
 function fillProfiles() {
-  const group = (label, kind, names) => {
+  const group = (label, kind, names, show = n => n) => {
     const g = document.createElement('optgroup');
     g.label = label;
-    g.append(...names.map(n => new Option(n, kind + ':' + n)));
+    g.append(...names.map(n => new Option(show(n), kind + ':' + n)));
     return g;
   };
   const mine = Object.keys(profiles).sort((a, b) => a.localeCompare(b));
-  const custom = new Option('Personalizado', 'custom');
+  const custom = new Option(t('custom'), 'custom');
   custom.hidden = true;
-  $('profile').replaceChildren(custom, group('Incluidos', 'preset', Object.keys(PRESETS)));
-  if (mine.length) $('profile').append(group('Mis perfiles', 'user', mine));
+  $('profile').replaceChildren(custom, group(t('builtIn'), 'preset', Object.keys(PRESETS), n => t('p_' + n)));
+  if (mine.length) $('profile').append(group(t('mine'), 'user', mine));
   $('profile').value = profile;
   if (!$('profile').value) $('profile').value = profile = 'custom';
   updateProfileButtons();
@@ -337,7 +346,7 @@ $('profileDialog').onclose = () => {
   profile = 'user:' + name;
   fillProfiles();
   save();
-  $('status').textContent = `Perfil guardado: ${name}`;
+  setStatus('profileSaved', { name });
 };
 $('deleteProfile').onclick = () => {
   const name = profile.slice(5);
@@ -345,7 +354,7 @@ $('deleteProfile').onclick = () => {
   profile = 'custom';
   fillProfiles();
   save();
-  $('status').textContent = `Perfil eliminado: ${name}`;
+  setStatus('profileDeleted', { name });
 };
 
 // ---------- Voces ----------
@@ -357,21 +366,26 @@ async function loadVoices() {
     if (list.length && ids(list) === ids(voices)) return;
     voices = list;
   } catch (e) {
-    $('status').textContent = 'No se pudieron cargar las voces. ' + e.message;
+    setStatus('voicesError', { error: e.message });
     return;
   }
   if (!voices.length) {
-    $('status').textContent = 'No hay voces instaladas. Pulsa «Añadir voces de Windows».';
+    setStatus('noVoices');
     return;
   }
-  const names = new Intl.DisplayNames(['es'], { type: 'language' });
+  fillVoices();
+  if (state === 'idle') setState('idle');
+}
+
+function fillVoices() {
+  if (!voices.length) return;
+  const names = new Intl.DisplayNames([language], { type: 'language' });
   const label = v => `${v.name.replace('Microsoft ', '')}, ${names.of(v.lang)}`;
-  const order = v => (v.lang.startsWith('es') ? 0 : 1);
+  const order = v => (v.lang.startsWith(language) ? 0 : 1);
   voices.sort((a, b) => order(a) - order(b) || label(a).localeCompare(label(b)));
   $('voice').replaceChildren(...voices.map(v => new Option(label(v), v.id)));
   if (!voices.some(v => v.id === settings.voice)) settings.voice = voices[0].id;
   $('voice').value = settings.voice;
-  if (state === 'idle') setState('idle');
 }
 $('addVoices').onclick = () => window.api.openVoiceSettings();
 // Al volver de la configuración de Windows aparecen las voces nuevas
@@ -380,10 +394,13 @@ window.addEventListener('focus', () => { if (state === 'idle') loadVoices(); });
 // ---------- Texto ----------
 
 function textChanged() {
-  const t = $('text').value;
-  const words = (t.match(/\S+/g) || []).length;
-  $('count').textContent = `${words} ${words === 1 ? 'palabra' : 'palabras'}, ${t.length} caracteres`;
+  showCount();
   save();
+}
+function showCount() {
+  const text = $('text').value;
+  const words = (text.match(/\S+/g) || []).length;
+  $('count').textContent = t(words === 1 ? 'countOne' : 'count', { words, chars: text.length });
 }
 $('text').oninput = textChanged;
 $('clear').onclick = () => { $('text').value = ''; textChanged(); $('text').focus(); };
@@ -398,11 +415,37 @@ $('file').onchange = async () => {
   catch { text = new TextDecoder('windows-1252').decode(bytes); }
   $('text').value = text;
   textChanged();
-  $('status').textContent = `Archivo abierto: ${file.name}`;
+  setStatus('fileOpened', { name: file.name });
 };
 
-$('text').value = saved.text ?? 'Hola. Esta es tu aplicación de texto a voz. Escribe aquí lo que quieras y pulsa Escuchar.';
-textChanged();
-fillProfiles();
+// ---------- Idioma y tema ----------
+
+function applyLanguage() {
+  document.documentElement.lang = language;
+  document.title = t('title');
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  for (const name of ['placeholder', 'title', 'aria-label']) {
+    for (const el of document.querySelectorAll(`[data-i18n-${name}]`)) el.setAttribute(name, t(el.getAttribute('data-i18n-' + name)));
+  }
+  fillProfiles();
+  fillVoices();
+  showCount();
+  setState(state, ...message);
+}
+$('language').onchange = () => {
+  language = $('language').value;
+  window.api.setPreferences({ language });
+  applyLanguage();
+};
+$('theme').onchange = () => {
+  theme = $('theme').value;
+  window.api.setPreferences({ theme });
+};
+
+$('text').value = saved.text ?? t('sample');
+$('language').value = language;
+$('theme').value = theme;
+message = ['loadingVoices', {}];
+applyLanguage();
 showSettings();
 loadVoices();

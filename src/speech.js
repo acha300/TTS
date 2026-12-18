@@ -4,8 +4,9 @@ const readline = require('node:readline');
 
 // Mantiene un único proceso del motor de voz y le envía peticiones en orden.
 class SpeechEngine {
-  constructor(script = path.join(__dirname, 'speech-worker.ps1')) {
+  constructor(script, t) {
     this.script = script;
+    this.t = t;
     this.pending = new Map();
     this.nextId = 1;
     this.child = null;
@@ -36,8 +37,8 @@ class SpeechEngine {
       for (const { reject } of this.pending.values()) reject(new Error(reason));
       this.pending.clear();
     };
-    child.on('error', e => failed(`No se pudo iniciar el motor de voz: ${e.message}`));
-    child.on('close', () => failed(`El motor de voz se cerró. ${stderr}`.trim()));
+    child.on('error', e => failed(this.t('engineStart', { error: e.message })));
+    child.on('close', () => failed(this.t('engineClosed', { error: stderr })));
   }
 
   request(payload) {
@@ -64,7 +65,7 @@ class SpeechEngine {
   stop() {
     const child = this.child;
     this.child = null;
-    for (const { reject } of this.pending.values()) reject(new Error('Motor de voz detenido.'));
+    for (const { reject } of this.pending.values()) reject(new Error(this.t('engineStopped')));
     this.pending.clear();
     if (child) { child.stdin.end(); child.kill(); }
   }

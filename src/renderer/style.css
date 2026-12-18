@@ -31,6 +31,7 @@ mark { background: var(--mark); color: #17211e; border-radius: 3px; }
 #status { color: var(--muted); margin: 0 0 0 6px; flex: 1 1 200px; min-height: 22px; overflow-wrap: anywhere; }
 aside { border-left: 1px solid var(--line); background: var(--panel); padding: 20px; overflow-y: auto; }
 h2 { font-size: 16px; margin: 24px 0 10px; }
+.preferences { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
 .field { margin-bottom: 16px; }
 label { font-weight: 600; font-size: 14px; }
 .field > label { display: block; margin-bottom: 6px; }

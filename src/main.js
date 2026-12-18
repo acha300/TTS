@@ -1,19 +1,42 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, shell } = require('electron');
+const { readFileSync, writeFileSync } = require('node:fs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { SpeechEngine } = require('./speech');
+const { STRINGS, translate } = require('./renderer/i18n');
+
+const THEMES = ['system', 'light', 'dark'];
+const preferences = { language: 'es', theme: 'system' };
+const t = (key, vars) => translate(preferences.language, key, vars);
 
 // PowerShell no puede leer dentro del paquete .asar
 const engine = new SpeechEngine(
   path.join(__dirname, 'speech-worker.ps1').replace('app.asar', 'app.asar.unpacked'),
+  t,
 );
 let window = null;
 let exportPath = null;
 
+const preferencesFile = () => path.join(app.getPath('userData'), 'preferences.json');
+
+function applyPreferences({ language, theme }) {
+  if (Object.hasOwn(STRINGS, language)) preferences.language = language;
+  if (THEMES.includes(theme)) preferences.theme = theme;
+  // También cambia la barra de título y los diálogos
+  nativeTheme.themeSource = preferences.theme;
+}
+
+function loadPreferences() {
+  let saved = {};
+  try { saved = JSON.parse(readFileSync(preferencesFile(), 'utf8')) || {}; } catch {}
+  applyPreferences({ language: app.getLocale().startsWith('es') ? 'es' : 'en', ...saved });
+}
+
 function createWindow() {
   window = new BrowserWindow({
     width: 1120, height: 780, minWidth: 720, minHeight: 520,
-    title: 'Texto a voz',
+    title: t('title'),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#111816' : '#f3f5f4',
     show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   });
@@ -24,25 +47,30 @@ function createWindow() {
   window.webContents.on('context-menu', (_e, p) => {
     if (!p.isEditable && !p.selectionText) return;
     Menu.buildFromTemplate([
-      { label: 'Cortar', role: 'cut', enabled: p.editFlags.canCut },
-      { label: 'Copiar', role: 'copy', enabled: p.editFlags.canCopy },
-      { label: 'Pegar', role: 'paste', enabled: p.editFlags.canPaste },
+      { label: t('cut'), role: 'cut', enabled: p.editFlags.canCut },
+      { label: t('copy'), role: 'copy', enabled: p.editFlags.canCopy },
+      { label: t('paste'), role: 'paste', enabled: p.editFlags.canPaste },
       { type: 'separator' },
-      { label: 'Seleccionar todo', role: 'selectAll' },
+      { label: t('selectAll'), role: 'selectAll' },
     ]).popup({ window });
   });
   window.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
+ipcMain.on('preferences', e => { e.returnValue = { ...preferences }; });
+ipcMain.handle('set-preferences', (_e, changes) => {
+  applyPreferences(changes);
+  writeFileSync(preferencesFile(), JSON.stringify(preferences));
+});
 ipcMain.handle('voices', () => engine.voices());
 ipcMain.handle('synthesize', (_e, request) => engine.synthesize(request));
 ipcMain.handle('voice-settings', () => shell.openExternal('ms-settings:speech'));
 
 ipcMain.handle('choose-export', async () => {
   const { canceled, filePath } = await dialog.showSaveDialog(window, {
-    title: 'Guardar audio',
-    defaultPath: path.join(app.getPath('music'), 'texto-a-voz.mp3'),
-    filters: [{ name: 'Audio MP3', extensions: ['mp3'] }, { name: 'Audio WAV', extensions: ['wav'] }],
+    title: t('saveAudio'),
+    defaultPath: path.join(app.getPath('music'), t('fileName') + '.mp3'),
+    filters: [{ name: t('mp3'), extensions: ['mp3'] }, { name: t('wav'), extensions: ['wav'] }],
   });
   exportPath = canceled ? null : filePath;
   if (!exportPath) return null;
@@ -51,7 +79,7 @@ ipcMain.handle('choose-export', async () => {
 
 // La ventana solo puede escribir en el archivo que el usuario acaba de elegir
 ipcMain.handle('write-export', async (_e, bytes) => {
-  if (!exportPath) throw new Error('No hay ningún archivo elegido.');
+  if (!exportPath) throw new Error(t('noFileChosen'));
   const target = exportPath;
   exportPath = null;
   await fs.writeFile(target, Buffer.from(bytes));
@@ -64,7 +92,7 @@ else {
     if (window.isMinimized()) window.restore();
     window.focus();
   });
-  app.whenReady().then(() => { Menu.setApplicationMenu(null); createWindow(); });
+  app.whenReady().then(() => { Menu.setApplicationMenu(null); loadPreferences(); createWindow(); });
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => engine.stop());
 }
