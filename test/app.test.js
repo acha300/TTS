@@ -166,10 +166,12 @@ test('cambia de idioma y de tema, y los conserva al reabrir', async () => {
   await page.fill('#text', 'Uno dos tres cuatro cinco seis siete ocho nueve diez.');
   await set('volume', 0);
   await page.click('#play');
+  await page.click('#settingsTab');
   await page.selectOption('#language', 'en');
   assert.equal(await page.textContent('#play'), 'Pause');
   assert.equal(await page.textContent('#status'), 'Reading…');
   await page.click('#stop');
+  await page.click('#settingsTab');
   await page.selectOption('#theme', 'dark');
   await page.waitForFunction(() => matchMedia('(prefers-color-scheme: dark)').matches);
   await app.close();
@@ -193,6 +195,7 @@ test('cambia de idioma y de tema, y los conserva al reabrir', async () => {
     await page.click('#textTab');
     await page.screenshot({ path: process.env.SCREENSHOT.replace('.png', '-text.png') });
   }
+  await page.click('#settingsTab');
   await page.selectOption('#language', 'es');
   assert.equal(await page.textContent('#play'), 'Escuchar');
 });
@@ -282,6 +285,7 @@ test('edita y usa la voz sintética, y la conserva al reabrir', async () => {
   assert.equal(await page.inputValue('#sound'), 'th');
   assert.equal(await page.inputValue('#l-duration'), '2');
   if (process.env.SCREENSHOT) {
+    await page.click('#settingsTab');
     await page.selectOption('#theme', 'light');
     await page.click('#synthTab');
     await page.screenshot({ path: process.env.SCREENSHOT.replace('.png', '-synth.png') });
@@ -302,6 +306,27 @@ test('edita y usa la voz sintética, y la conserva al reabrir', async () => {
   await page.fill('#text', 'Hello world, this is my voice.');
   await set('volume', 1);
   assert.ok((await exportTo('en.wav')).length > 40000);
+});
+
+test('el texto empieza alineado con los botones y nada queda bajo los botones de Windows', async () => {
+  for (const [width, height] of [[1180, 800], [760, 600]]) {
+    await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(...size), [width, height]);
+    await page.waitForFunction(w => Math.abs(innerWidth - w) < 20, width);
+    const found = await page.evaluate(() => {
+      showTab('text');
+      const text = $('text'), left = text.getBoundingClientRect().left + parseFloat(getComputedStyle(text).paddingLeft);
+      const covered = TABS.flatMap(tab => {
+        showTab(tab);
+        return [...document.querySelectorAll('main :is(button, select, h2, label, input, #count)')].filter(el => {
+          const box = el.getBoundingClientRect();
+          return box.width && box.top < 36 && box.right > innerWidth - 138;
+        }).map(el => tab + ':' + (el.id || el.textContent));
+      });
+      showTab('text');
+      return { offset: left - $('open').getBoundingClientRect().left, covered };
+    });
+    assert.deepEqual(found, { offset: 0, covered: [] });
+  }
 });
 
 test('sin errores en la ventana', () => assert.deepEqual(errors, []));

@@ -16,10 +16,10 @@ const engine = new SpeechEngine(
   path.join(__dirname, 'speech-worker.ps1').replace('app.asar', 'app.asar.unpacked'),
   t,
 );
-// Los botones de la ventana usan el color de fondo de la app, para que no se note la barra
+// Los botones de la ventana van sobre la zona de trabajo y usan su mismo color (--surface)
 const TITLE_BAR = {
-  light: { color: '#e7eaf2', symbolColor: '#1a1c3a', height: 36 },
-  dark: { color: '#0c0c0c', symbolColor: '#f1f1f1', height: 36 },
+  light: { color: '#f9fafd', symbolColor: '#1a1c3a', height: 36 },
+  dark: { color: '#171717', symbolColor: '#f1f1f1', height: 36 },
 };
 const titleBar = () => TITLE_BAR[nativeTheme.shouldUseDarkColors ? 'dark' : 'light'];
 let window = null;

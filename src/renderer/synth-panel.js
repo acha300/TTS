@@ -101,7 +101,7 @@ $('resetAlphabet').onclick = () => { settings.synth.letters[editing.lang] = {}; 
 
 // ---------- Pantalla ----------
 
-const TABS = ['text', 'voice', 'sound', 'synth', 'letters'];
+const TABS = ['text', 'voice', 'sound', 'synth', 'letters', 'settings'];
 
 function showTab(name) {
   $('synthBar').hidden = name !== 'synth' && name !== 'letters';

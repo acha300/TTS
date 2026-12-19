@@ -10,7 +10,7 @@ Aplicación de escritorio para Windows 10 y 11 que lee texto en voz alta y lo gu
 
 - **Voz sintética:** generada desde cero, en español e inglés. En su pestaña se editan el tono base, la entonación, el tipo de onda y otros valores, y también el sonido, la duración o el tono de cada letra.
 
-La interfaz está en español e inglés, con tema claro, oscuro o el de Windows.
+La interfaz está en español e inglés, con tema claro, oscuro o el de Windows; ambos se eligen en **Configuración**.
 
 Para tener más voces, pulsa «Añadir voces de Windows» e instala las que quieras. Aparecen al volver a la app.
 

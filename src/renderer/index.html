@@ -7,7 +7,6 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-state="idle">
-<div class="titlebar"></div>
 <nav class="rail">
   <h1>TTS</h1>
   <div class="tabs" role="tablist" aria-orientation="vertical" data-i18n-aria-label="tabsLabel" aria-label="Secciones">
@@ -16,22 +15,13 @@
     <button role="tab" id="soundTab" aria-controls="soundPanel" aria-selected="false" tabindex="-1" data-i18n="soundTab">Sonido</button>
     <button role="tab" id="synthTab" aria-controls="synthPanel" aria-selected="false" tabindex="-1" data-i18n="synthTab">Voz sintética</button>
     <button role="tab" id="lettersTab" aria-controls="lettersPanel" aria-selected="false" tabindex="-1" data-i18n="lettersTab">Letras</button>
-  </div>
-  <div class="preferences">
-    <label for="language" data-i18n="language">Idioma</label>
-    <select id="language"><option value="es" lang="es">Español</option><option value="en" lang="en">English</option></select>
-    <label for="theme" data-i18n="theme">Tema</label>
-    <select id="theme">
-      <option value="system" data-i18n="system">Según Windows</option>
-      <option value="light" data-i18n="light">Claro</option>
-      <option value="dark" data-i18n="dark">Oscuro</option>
-    </select>
+    <button role="tab" id="settingsTab" aria-controls="settingsPanel" aria-selected="false" tabindex="-1" data-i18n="settingsTab">Configuración</button>
   </div>
 </nav>
 
 <main>
   <section id="textPanel" class="panel sheet" role="tabpanel" aria-labelledby="textTab">
-    <div class="bar">
+    <div class="top">
       <button id="open" data-i18n="openFile">Abrir archivo .txt</button>
       <button id="clear" data-i18n="clearText">Borrar texto</button>
       <span id="count"></span>
@@ -42,10 +32,11 @@
   </section>
 
   <section id="voicePanel" class="panel settings" role="tabpanel" aria-labelledby="voiceTab" hidden>
-    <header>
+    <div class="top">
       <h2 data-i18n="speechGroup">Forma de hablar</h2>
       <button id="addVoices" data-i18n="addVoices">Añadir voces de Windows</button>
-    </header>
+    </div>
+    <div class="scroll">
     <div id="speechControls" class="columns"></div>
     <header>
       <h2 data-i18n="profile">Perfil</h2>
@@ -53,21 +44,24 @@
       <button id="deleteProfile" data-i18n="deleteProfile">Eliminar perfil</button>
     </header>
     <p class="hint" data-i18n="profileHint">Un perfil guarda la voz, la forma de hablar, el sonido y las letras. Elige uno en la barra inferior.</p>
+    </div>
   </section>
 
   <section id="soundPanel" class="panel settings" role="tabpanel" aria-labelledby="soundTab" hidden>
-    <header><h2 data-i18n="soundGroup">Sonido</h2></header>
+    <div class="top"><h2 data-i18n="soundGroup">Sonido</h2></div>
+    <div class="scroll">
     <div id="soundControls" class="faders"></div>
     <label class="check"><input type="checkbox" id="phone"> <span data-i18n="phone">Sonar como por teléfono</span></label>
+    </div>
   </section>
 
-  <div id="synthBar" class="settings" hidden>
+  <div id="synthBar" class="top settings" hidden>
     <label for="alphabet" data-i18n="alphabet">Idioma de la voz</label>
     <select id="alphabet"><option value="es" data-i18n="spanish">Español</option><option value="en" data-i18n="english">Inglés</option></select>
     <button id="useSynth" class="primary"></button>
   </div>
 
-  <section id="synthPanel" class="panel settings" role="tabpanel" aria-labelledby="synthTab" hidden>
+  <section id="synthPanel" class="panel scroll settings" role="tabpanel" aria-labelledby="synthTab" hidden>
     <header><h2 data-i18n="voiceValues">Valores de la voz</h2></header>
     <div class="columns">
       <div class="field">
@@ -82,7 +76,7 @@
     <div id="voiceValues" class="columns"></div>
   </section>
 
-  <section id="lettersPanel" class="panel settings" role="tabpanel" aria-labelledby="lettersTab" hidden>
+  <section id="lettersPanel" class="panel scroll settings" role="tabpanel" aria-labelledby="lettersTab" hidden>
     <div class="keyboard">
       <div id="letters" role="group" data-i18n-aria-label="lettersTitle" aria-label="Letras"></div>
       <button id="resetAlphabet" data-i18n="resetAlphabet">Restablecer alfabeto</button>
@@ -101,6 +95,20 @@
         <select id="sound"></select>
       </div>
       <div id="letterValues"></div>
+    </div>
+  </section>
+
+  <section id="settingsPanel" class="panel" role="tabpanel" aria-labelledby="settingsTab" hidden>
+    <div class="top"><h2 data-i18n="settingsTab">Configuración</h2></div>
+    <div class="scroll options">
+      <label for="language" data-i18n="language">Idioma</label>
+      <select id="language"><option value="es" lang="es">Español</option><option value="en" lang="en">English</option></select>
+      <label for="theme" data-i18n="theme">Tema</label>
+      <select id="theme">
+        <option value="system" data-i18n="system">Según Windows</option>
+        <option value="light" data-i18n="light">Claro</option>
+        <option value="dark" data-i18n="dark">Oscuro</option>
+      </select>
     </div>
   </section>
 </main>
