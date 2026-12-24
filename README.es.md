@@ -38,3 +38,7 @@ npm run dist     # crea el instalador en dist/
 - `web/index.html`: versión de navegador. En Edge ofrece además las voces «Online (Natural)», que necesitan internet y envían el texto a Microsoft.
 
 La codificación MP3 usa [lamejs](https://github.com/shijinyu/lamejs) (LGPL-3.0). La pronunciación inglesa usa el [diccionario CMU](https://github.com/words/cmu-pronouncing-dictionary).
+
+## Licencia
+
+Cualquiera puede usar, copiar, modificar y compartir este proyecto, también con fines comerciales, siempre que conserve el aviso de autoría. Consulta la [licencia MIT](LICENSE) (en inglés). Los componentes de terceros conservan sus propias licencias.

@@ -78,3 +78,7 @@ If `npm run dist` fails, try again from a folder with a short path: the installe
 ## Credits
 
 MP3 encoding uses [lamejs](https://github.com/shijinyu/lamejs) (LGPL-3.0). English pronunciation uses the [CMU dictionary](https://github.com/words/cmu-pronouncing-dictionary).
+
+## License
+
+Anyone can use, copy, modify and share this project, including commercially, as long as the copyright notice is kept. See the [MIT License](LICENSE). Third-party components keep their own licenses.

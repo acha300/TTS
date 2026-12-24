@@ -4,6 +4,7 @@
   "version": "1.2.0",
   "description": "Aplicación de escritorio para Windows que convierte texto en voz",
   "author": "acha300",
+  "license": "MIT",
   "private": true,
   "main": "src/main.js",
   "scripts": {
